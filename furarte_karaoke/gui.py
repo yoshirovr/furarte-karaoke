@@ -1,0 +1,1219 @@
+"""Janela do operador: busca / YouTube à esquerda, agora + fila à direita."""
+from __future__ import annotations
+
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import (QAction, QColor, QDesktopServices, QIcon, QImage, QKeySequence, QLinearGradient,
+                           QPainter, QPixmap)
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QDialog,
+                               QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                               QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
+                               QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
+
+from . import NOME, SITE, VERSAO, arte, atualizacao, caminhos, config, ytdlp
+from .biblioteca import Biblioteca
+from .fila import TOM_MAX, TOM_MIN, Fila, Item
+from .player import Tela2
+from .textos import t
+
+try:
+    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+    TEM_WEB = True
+except ImportError:  # pragma: no cover
+    TEM_WEB = False
+
+
+def fmt_tempo(s: float) -> str:
+    s = max(0, int(s))
+    return f"{s // 60}:{s % 60:02d}"
+
+
+def fmt_tom(tom: int) -> str:
+    return "♮ 0" if tom == 0 else (f"♯ +{tom}" if tom > 0 else f"♭ {tom}")
+
+
+def botao(texto: str, tipo: str = "", dica: str = "") -> QPushButton:
+    b = QPushButton(texto)
+    if tipo:
+        b.setProperty("tipo", tipo)
+    if dica:
+        b.setToolTip(dica)
+    b.setCursor(Qt.PointingHandCursor)
+    return b
+
+
+def caixa_xp(titulo: str, tipo: str = "") -> tuple[QWidget, QVBoxLayout, QLabel]:
+    """Caixinha do painel de tarefas do XP: título em degradê + corpo azul-claro."""
+    w = QWidget()
+    v = QVBoxLayout(w)
+    v.setContentsMargins(0, 0, 0, 0)
+    v.setSpacing(0)
+    lt = QLabel(titulo)
+    lt.setObjectName("titulo_caixa")
+    if tipo:
+        lt.setProperty("tipo", tipo)
+    corpo = QFrame()
+    corpo.setObjectName("caixa")
+    vc = QVBoxLayout(corpo)
+    vc.setContentsMargins(8, 8, 8, 8)
+    vc.setSpacing(6)
+    v.addWidget(lt)
+    v.addWidget(corpo, 1)
+    return w, vc, lt
+
+
+# ---------------------------------------------------------------- miniaturas
+
+class Miniaturas(QObject):
+    pronta = Signal(str, QPixmap)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.rede = QNetworkAccessManager(self)
+        self.cache: dict[str, QPixmap] = {}
+        self._pedidas: set[str] = set()
+
+    def pedir(self, video_id: str) -> QPixmap | None:
+        if video_id in self.cache:
+            return self.cache[video_id]
+        if video_id not in self._pedidas:
+            self._pedidas.add(video_id)
+            r = self.rede.get(QNetworkRequest(QUrl(ytdlp.thumb(video_id))))
+            r.finished.connect(lambda r=r, v=video_id: self._chegou(r, v))
+        return None
+
+    def _chegou(self, r: QNetworkReply, vid: str) -> None:
+        pm = QPixmap()
+        if r.error() == QNetworkReply.NoError and pm.loadFromData(r.readAll()):
+            pm = pm.scaled(160, 90, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            self.cache[vid] = pm
+            self.pronta.emit(vid, pm)
+        r.deleteLater()
+
+
+# ---------------------------------------------------------------- cabeçalho com o céu
+
+class Cabecalho(QWidget):
+    def __init__(self) -> None:
+        super().__init__()
+        self.setFixedHeight(74)
+        self.ceu = arte.Ceu(semente=3)
+        self.wordmark = QPixmap(caminhos.recurso("wordmark.png"))
+        self._t0 = time.monotonic()
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.update)
+        self._timer.start(80)
+        h = QHBoxLayout(self)
+        h.setContentsMargins(0, 0, 12, 0)
+        h.addStretch(1)
+        self.botoes = h
+
+    def paintEvent(self, _e) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
+        r = QRectF(self.rect())
+        self.ceu.desenhar(p, QRectF(0, -r.height() * 2, r.width(), r.height() * 4), (time.monotonic() - self._t0) * 0.4)
+        # borda de baixo laranja tipo barra do XP
+        g = QLinearGradient(0, r.bottom() - 4, 0, r.bottom())
+        g.setColorAt(0, QColor("#F8B33A"))
+        g.setColorAt(1, QColor("#C9741C"))
+        p.fillRect(QRectF(0, r.bottom() - 3, r.width(), 3), g)
+        arte.desenhar_pata(p, QPointF(44, r.height() / 2), r.height() * 0.78, sombra=False)
+        wh = r.height() * 0.5
+        ww = wh * self.wordmark.width() / self.wordmark.height()
+        p.drawPixmap(QRectF(84, r.height() * 0.12, ww, wh), self.wordmark, QRectF(self.wordmark.rect()))
+        arte.texto_contorno(p, "Karaokê", QPointF(84 + ww + 70, r.height() * 0.38), r.height() * 0.36, 160,
+                            familia=arte.fonte_marca(), inclinar=-0.2)
+        p.setPen(QColor(255, 255, 255, 230))
+        f = p.font()
+        f.setPointSizeF(8)
+        f.setBold(True)
+        p.setFont(f)
+        p.drawText(QRectF(86, r.height() * 0.66, 400, 20), Qt.AlignLeft, f"App by yoshirovr · v{VERSAO}")
+        p.end()
+
+
+# ---------------------------------------------------------------- diálogo de adicionar / editar
+
+class DialogoItem(QDialog):
+    def __init__(self, parent, fila: Fila, minis: Miniaturas, video_id: str, titulo: str,
+                 item: Item | None = None) -> None:
+        super().__init__(parent)
+        self.fila = fila
+        self.item = item
+        self.setWindowTitle(t("editar").rstrip("…") if item else t("add_titulo"))
+        self.setMinimumWidth(480)
+        v = QVBoxLayout(self)
+        topo = QHBoxLayout()
+        self.mini = QLabel()
+        self.mini.setFixedSize(160, 90)
+        self.mini.setStyleSheet("background:black; border:1px solid #7F9DB9;")
+        pm = minis.pedir(video_id)
+        if pm:
+            self.mini.setPixmap(pm)
+        else:
+            minis.pronta.connect(lambda vid, pm: vid == video_id and self.mini.setPixmap(pm))
+        topo.addWidget(self.mini)
+        form = QFormLayout()
+        self.ed_titulo = QLineEdit(titulo)
+        self.cb_nome = QComboBox()
+        self.cb_nome.setEditable(True)
+        self.cb_nome.setInsertPolicy(QComboBox.NoInsert)
+        nomes = fila.nomes_conhecidos()
+        self.cb_nome.addItems(nomes)
+        self.cb_nome.setCurrentIndex(-1)
+        comp = QCompleter(nomes, self)
+        comp.setCaseSensitivity(Qt.CaseInsensitive)
+        comp.setFilterMode(Qt.MatchContains)
+        self.cb_nome.setCompleter(comp)
+        self.cb_nome.lineEdit().setPlaceholderText(t("participante") + "…")
+        form.addRow(t("participante") + ":", self.cb_nome)
+        form.addRow(t("musica") + ":", self.ed_titulo)
+        linha_tom = QHBoxLayout()
+        self.tom = 0
+        self.lb_tom = QLabel(fmt_tom(0))
+        self.lb_tom.setObjectName("tom_valor")
+        b_menos, b_mais = botao("♭ −", "tom"), botao("♯ +", "tom")
+        b_menos.clicked.connect(lambda: self._mudar_tom(-1))
+        b_mais.clicked.connect(lambda: self._mudar_tom(+1))
+        linha_tom.addWidget(b_menos)
+        linha_tom.addWidget(self.lb_tom)
+        linha_tom.addWidget(b_mais)
+        linha_tom.addStretch(1)
+        form.addRow(t("tom") + ":", linha_tom)
+        self.sl_vol = None
+        if item:
+            self.sl_vol = QSlider(Qt.Horizontal)
+            self.sl_vol.setRange(0, 150)
+            self.sl_vol.setValue(item.volume)
+            self.lb_vol = QLabel(f"{item.volume}%")
+            self.sl_vol.valueChanged.connect(lambda x: self.lb_vol.setText(f"{x}%"))
+            hv = QHBoxLayout()
+            hv.addWidget(self.sl_vol, 1)
+            hv.addWidget(self.lb_vol)
+            form.addRow(t("volume") + ":", hv)
+            self.cb_nome.setEditText(item.participante)
+            self.tom = item.tom
+            self.lb_tom.setText(fmt_tom(item.tom))
+        topo.addLayout(form, 1)
+        v.addLayout(topo)
+        self.aviso = QLabel()
+        self.aviso.setObjectName("aviso")
+        self.aviso.setWordWrap(True)
+        self.aviso.hide()
+        v.addWidget(self.aviso)
+        bb = QDialogButtonBox()
+        self.ok = botao(t("adicionar") if not item else "OK", "verde")
+        self.ok.setDefault(True)
+        bb.addButton(self.ok, QDialogButtonBox.AcceptRole)
+        bb.addButton(QDialogButtonBox.Cancel)
+        bb.accepted.connect(self._aceitar)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+        self.cb_nome.editTextChanged.connect(self._ver_aviso)
+        self.cb_nome.setFocus()
+
+    def _mudar_tom(self, d: int) -> None:
+        self.tom = max(TOM_MIN, min(TOM_MAX, self.tom + d))
+        self.lb_tom.setText(fmt_tom(self.tom))
+
+    def _ver_aviso(self, nome: str) -> None:
+        n = self.fila.quantas_de(nome) if nome.strip() else 0
+        if self.item and self.item.participante.strip().casefold() == nome.strip().casefold():
+            n -= 1
+        if n > 0:
+            self.aviso.setText("⚠ " + t("ja_tem", nome=nome.strip(), n=n))
+            self.aviso.show()
+        else:
+            self.aviso.hide()
+
+    def _aceitar(self) -> None:
+        if not self.cb_nome.currentText().strip():
+            self.aviso.setText("⚠ " + t("nome_vazio"))
+            self.aviso.show()
+            self.cb_nome.setFocus()
+            return
+        self.accept()
+
+    def valores(self) -> dict:
+        d = {"participante": self.cb_nome.currentText().strip(), "titulo": self.ed_titulo.text().strip(),
+             "tom": self.tom}
+        if self.sl_vol is not None:
+            d["volume"] = self.sl_vol.value()
+        return d
+
+
+# ---------------------------------------------------------------- aba Busca
+
+class AbaBusca(QWidget):
+    adicionar = Signal(str, str, str, int)   # video_id, titulo, canal, duracao
+    _resultado = Signal(int, list, str)
+
+    def __init__(self, bib: Biblioteca, minis: Miniaturas) -> None:
+        super().__init__()
+        self.bib, self.minis = bib, minis
+        self._token = 0
+        v = QVBoxLayout(self)
+        h = QHBoxLayout()
+        self.ed = QLineEdit()
+        self.ed.setPlaceholderText(t("buscar_dica"))
+        self.ed.setClearButtonEnabled(True)
+        self.ed.returnPressed.connect(self.buscar)
+        b = botao("🔍 " + t("buscar"))
+        b.clicked.connect(self.buscar)
+        h.addWidget(self.ed, 1)
+        h.addWidget(b)
+        v.addLayout(h)
+        self.ck = QCheckBox(t("add_karaoke"))
+        self.ck.setChecked(bool(config.get("busca_add_karaoke")))
+        self.ck.toggled.connect(lambda x: config.set("busca_add_karaoke", x))
+        v.addWidget(self.ck)
+        self.lista = QListWidget()
+        self.lista.setIconSize(QSize(128, 72))
+        self.lista.setSpacing(2)
+        self.lista.setAlternatingRowColors(True)
+        self.lista.itemDoubleClicked.connect(self._add_item)
+        self.lista.currentItemChanged.connect(lambda *_: self.b_add.setEnabled(self._atual() is not None))
+        v.addWidget(self.lista, 1)
+        self.status = QLabel()
+        v.addWidget(self.status)
+        self.b_add = botao("➕ " + t("adicionar"), "verde")
+        self.b_add.setEnabled(False)
+        self.b_add.clicked.connect(lambda: self._add_item(self.lista.currentItem()))
+        v.addWidget(self.b_add)
+        self._resultado.connect(self._mostrar_youtube)
+        minis.pronta.connect(self._mini_chegou)
+        self._mostrar_biblioteca("")
+
+    def _atual(self) -> dict | None:
+        it = self.lista.currentItem()
+        return it.data(Qt.UserRole) if it else None
+
+    def _cabecalho(self, texto: str) -> None:
+        it = QListWidgetItem(texto)
+        it.setFlags(Qt.NoItemFlags)
+        f = it.font()
+        f.setBold(True)
+        it.setFont(f)
+        it.setForeground(QColor("#215DC6"))
+        it.setBackground(QColor("#E3EBFB"))
+        self.lista.addItem(it)
+
+    def _linha(self, d: dict) -> None:
+        partes = [d.get("canal") or "", fmt_tempo(d["duracao"]) if d.get("duracao") else "",
+                  f"✔ {t('ja_baixada')}" if self.bib.arquivo(d["video_id"]) else ""]
+        it = QListWidgetItem(f"{d['titulo']}\n" + "  ·  ".join(x for x in partes if x))
+        it.setData(Qt.UserRole, d)
+        it.setToolTip(d.get("titulo_original") or d["titulo"])
+        pm = self.minis.pedir(d["video_id"])
+        if pm:
+            it.setIcon(QIcon(pm))
+        self.lista.addItem(it)
+
+    def _mostrar_biblioteca(self, termo: str) -> None:
+        self.lista.clear()
+        locais = self.bib.buscar(termo) if termo or self.bib.itens else []
+        if locais:
+            self._cabecalho("💾 " + t("na_biblioteca"))
+            for d in locais:
+                self._linha(d)
+
+    def buscar(self) -> None:
+        termo = self.ed.text().strip()
+        self._mostrar_biblioteca(termo)
+        if not termo:
+            return
+        self._token += 1
+        tok = self._token
+        self.status.setText("⏳ " + t("buscando"))
+
+        def rodar() -> None:
+            try:
+                res = ytdlp.buscar(termo)
+                self._resultado.emit(tok, res, "")
+            except Exception as e:  # noqa: BLE001
+                self._resultado.emit(tok, [], str(e))
+        threading.Thread(target=rodar, daemon=True).start()
+
+    def _mostrar_youtube(self, tok: int, res: list, erro: str) -> None:
+        if tok != self._token:
+            return
+        self.status.setText(("⚠ " + erro) if erro else ("" if res else t("nada_achado")))
+        locais = {self.lista.item(i).data(Qt.UserRole)["video_id"]
+                  for i in range(self.lista.count()) if self.lista.item(i).data(Qt.UserRole)}
+        novos = [d for d in res if d["video_id"] not in locais]
+        if novos:
+            self._cabecalho("▶ " + t("no_youtube"))
+            for d in novos:
+                self._linha(d)
+        if self.lista.currentRow() < 0:
+            for i in range(self.lista.count()):
+                if self.lista.item(i).data(Qt.UserRole):
+                    self.lista.setCurrentRow(i)
+                    break
+
+    def _mini_chegou(self, vid: str, pm: QPixmap) -> None:
+        for i in range(self.lista.count()):
+            d = self.lista.item(i).data(Qt.UserRole)
+            if d and d["video_id"] == vid:
+                self.lista.item(i).setIcon(QIcon(pm))
+
+    def _add_item(self, it: QListWidgetItem | None) -> None:
+        d = it.data(Qt.UserRole) if it else None
+        if d:
+            self.adicionar.emit(d["video_id"], d["titulo"], d.get("canal", ""), int(d.get("duracao") or 0))
+
+    def atualizar_marcas(self) -> None:
+        for i in range(self.lista.count()):
+            it = self.lista.item(i)
+            d = it.data(Qt.UserRole)
+            if d and self.bib.arquivo(d["video_id"]) and "✔" not in it.text():
+                it.setText(it.text() + f"  ·  ✔ {t('ja_baixada')}")
+
+
+# ---------------------------------------------------------------- aba YouTube
+
+class AbaYouTube(QWidget):
+    adicionar = Signal(str, str, str, int)
+
+    def __init__(self) -> None:
+        super().__init__()
+        v = QVBoxLayout(self)
+        v.setContentsMargins(4, 4, 4, 4)
+        barra = QHBoxLayout()
+        self.b_volta, self.b_frente, self.b_recarrega, self.b_inicio = (QToolButton() for _ in range(4))
+        for b, txt in ((self.b_volta, "◀"), (self.b_frente, "▶"), (self.b_recarrega, "⟳"), (self.b_inicio, "🏠")):
+            b.setText(txt)
+            barra.addWidget(b)
+        self.endereco = QLineEdit()
+        self.endereco.setReadOnly(True)
+        barra.addWidget(self.endereco, 1)
+        self.b_som = QToolButton()
+        self.b_som.setCheckable(True)
+        self.b_som.setToolTip(t("som_navegador"))
+        barra.addWidget(self.b_som)
+        self.b_add = botao("➕ " + t("adicionar"), "verde")
+        self.b_add.setEnabled(False)
+        self.b_add.setToolTip(t("abrir_video"))
+        barra.addWidget(self.b_add)
+        v.addLayout(barra)
+        self.perfil = QWebEngineProfile("furarte", self)
+        self.perfil.setPersistentStoragePath(str(caminhos.pasta_web()))
+        self.perfil.setCachePath(str(caminhos.pasta_web() / "cache"))
+        self.view = QWebEngineView()
+        self.page = QWebEnginePage(self.perfil, self.view)
+        self.view.setPage(self.page)
+        v.addWidget(self.view, 1)
+        self.b_volta.clicked.connect(self.view.back)
+        self.b_frente.clicked.connect(self.view.forward)
+        self.b_recarrega.clicked.connect(self.view.reload)
+        self.b_inicio.clicked.connect(lambda: self.view.setUrl(QUrl("https://www.youtube.com/")))
+        self.view.urlChanged.connect(self._url_mudou)
+        self.b_som.toggled.connect(self._som)
+        self.b_som.setChecked(not config.get("navegador_mudo"))
+        self._som(self.b_som.isChecked())
+        self.b_add.clicked.connect(self._adicionar)
+        self._carregado = False
+
+    def carregar(self) -> None:
+        if not self._carregado:
+            self._carregado = True
+            self.view.setUrl(QUrl("https://www.youtube.com/"))
+
+    def _som(self, ligado: bool) -> None:
+        self.page.setAudioMuted(not ligado)
+        self.b_som.setText("🔊" if ligado else "🔇")
+        config.set("navegador_mudo", not ligado)
+
+    def _url_mudou(self, url: QUrl) -> None:
+        self.endereco.setText(url.toString())
+        self.b_add.setEnabled(ytdlp.extrair_id(url.toString()) is not None)
+
+    def _adicionar(self) -> None:
+        vid = ytdlp.extrair_id(self.view.url().toString())
+        if not vid:
+            return
+        self.page.runJavaScript("document.querySelectorAll('video').forEach(v => v.pause());")
+        titulo = self.page.title()
+        for suf in (" - YouTube", " – YouTube"):
+            if titulo.endswith(suf):
+                titulo = titulo[: -len(suf)]
+        if titulo.startswith("(") and ") " in titulo[:8]:   # "(3) Título" = notificações
+            titulo = titulo.split(") ", 1)[1]
+        self.adicionar.emit(vid, ytdlp.limpar_titulo(titulo), "", 0)
+
+
+# ---------------------------------------------------------------- aba Histórico
+
+class AbaHistorico(QWidget):
+    def __init__(self, fila: Fila) -> None:
+        super().__init__()
+        self.fila = fila
+        v = QVBoxLayout(self)
+        self.tab = QTableWidget(0, 3)
+        self.tab.setHorizontalHeaderLabels([t("hist_hora"), t("hist_quem"), t("hist_musica")])
+        self.tab.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
+        self.tab.verticalHeader().setVisible(False)
+        self.tab.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tab.setAlternatingRowColors(True)
+        self.tab.setSelectionBehavior(QAbstractItemView.SelectRows)
+        v.addWidget(self.tab, 1)
+        h = QHBoxLayout()
+        b_exp = botao("💾 " + t("exportar"))
+        b_exp.clicked.connect(self._exportar)
+        b_limpar = botao("🗑 " + t("limpar_hist"))
+        b_limpar.clicked.connect(self._limpar)
+        h.addStretch(1)
+        h.addWidget(b_limpar)
+        h.addWidget(b_exp)
+        v.addLayout(h)
+        fila.historico_mudou.connect(self.atualizar)
+        self.atualizar()
+
+    def atualizar(self) -> None:
+        self.tab.setRowCount(len(self.fila.historico))
+        for r, h in enumerate(self.fila.historico):
+            for c, txt in enumerate((h["hora"], h["participante"], h["titulo"])):
+                self.tab.setItem(r, c, QTableWidgetItem(txt))
+        self.tab.scrollToBottom()
+
+    def _exportar(self) -> None:
+        nome, _ = QFileDialog.getSaveFileName(self, t("exportar"), str(Path.home() / "setlist-furarte.txt"),
+                                              t("exportar_filtro"))
+        if nome:
+            self.fila.exportar_historico(Path(nome))
+
+    def _limpar(self) -> None:
+        if QMessageBox.question(self, NOME, t("limpar_hist_ok")) == QMessageBox.Yes:
+            self.fila.limpar_historico()
+
+
+# ---------------------------------------------------------------- linha da fila
+
+class LinhaFila(QWidget):
+    def __init__(self, janela: "JanelaPrincipal", item: Item, n: int) -> None:
+        super().__init__()
+        self.janela, self.item_id = janela, item.id
+        g = QGridLayout(self)
+        g.setContentsMargins(6, 4, 6, 4)
+        g.setHorizontalSpacing(8)
+        g.setVerticalSpacing(1)
+        num = QLabel(str(n))
+        num.setStyleSheet("font-size:15pt; font-weight:bold; color:#6B63C9; min-width:22px;")
+        num.setAlignment(Qt.AlignCenter)
+        g.addWidget(num, 0, 0, 2, 1)
+        self.lb_nome = QLabel()
+        self.lb_nome.setStyleSheet("font-weight:bold; font-size:11pt; color:#D2642F; font-style:italic;")
+        self.lb_musica = QLabel()
+        self.lb_musica.setStyleSheet("color:#10307A;")
+        g.addWidget(self.lb_nome, 0, 1)
+        g.addWidget(self.lb_musica, 1, 1)
+        self.barra = QProgressBar()
+        self.barra.setFixedWidth(90)
+        self.barra.setRange(0, 100)
+        self.estado = QLabel()
+        self.estado.setStyleSheet("font-size:8pt;")
+        g.addWidget(self.barra, 0, 2)
+        g.addWidget(self.estado, 1, 2)
+        b_m = botao("♭", "tom", "♭ −1")
+        b_p = botao("♯", "tom", "♯ +1")
+        self.lb_tom = QLabel()
+        self.lb_tom.setStyleSheet("color:#8E3A80; font-weight:bold; min-width:44px;")
+        self.lb_tom.setAlignment(Qt.AlignCenter)
+        b_m.clicked.connect(lambda: janela.mudar_tom_item(self.item_id, -1))
+        b_p.clicked.connect(lambda: janela.mudar_tom_item(self.item_id, +1))
+        g.addWidget(b_m, 0, 3, 2, 1)
+        g.addWidget(self.lb_tom, 0, 4, 2, 1)
+        g.addWidget(b_p, 0, 5, 2, 1)
+        menu = QToolButton()
+        menu.setText("⋮")
+        menu.setPopupMode(QToolButton.InstantPopup)
+        m = QMenu(menu)
+        m.addAction(t("editar"), lambda: janela.editar_item(self.item_id))
+        m.addAction("▲ " + t("subir"), lambda: janela.fila.mover(self.item_id, -1))
+        m.addAction("▼ " + t("descer"), lambda: janela.fila.mover(self.item_id, +1))
+        self.ac_retry = m.addAction("↻ " + t("tentar_de_novo"), lambda: janela.fila.tentar_de_novo(self.item_id))
+        m.addSeparator()
+        m.addAction("✖ " + t("remover"), lambda: janela.fila.remover(self.item_id))
+        menu.setMenu(m)
+        g.addWidget(menu, 0, 6, 2, 1)
+        g.setColumnStretch(1, 1)
+        self.atualizar(item)
+
+    def atualizar(self, item: Item) -> None:
+        self.lb_nome.setText(item.participante)
+        self.lb_musica.setText("♪ " + item.titulo)
+        self.lb_musica.setToolTip(item.titulo)
+        self.lb_tom.setText(fmt_tom(item.tom))
+        self.barra.setValue(int(item.progresso * 100))
+        self.barra.setVisible(item.estado == "baixando")
+        self.ac_retry.setVisible(item.estado == "erro")
+        if item.estado == "baixando":
+            self.estado.setText(t("estado_baixando", p=int(item.progresso * 100)))
+            self.estado.setStyleSheet("font-size:8pt; color:#555;")
+        elif item.estado == "pronto":
+            self.estado.setText("✔ " + t("estado_pronto"))
+            self.estado.setStyleSheet("font-size:8pt; color:#2E8B2E; font-weight:bold;")
+        else:
+            self.estado.setText("⚠ " + t("estado_erro"))
+            self.estado.setStyleSheet("font-size:8pt; color:#B3261E; font-weight:bold;")
+            self.estado.setToolTip(item.erro)
+
+
+# ---------------------------------------------------------------- configurações
+
+class DialogoConfig(QDialog):
+    def __init__(self, janela: "JanelaPrincipal") -> None:
+        super().__init__(janela)
+        self.janela = janela
+        self.setWindowTitle(t("config"))
+        self.setMinimumWidth(520)
+        v = QVBoxLayout(self)
+        f = QFormLayout()
+        self.cb_idioma = QComboBox()
+        for cod, nome in (("", t("auto")), ("pt", "Português"), ("en", "English")):
+            self.cb_idioma.addItem(nome, cod)
+        self.cb_idioma.setCurrentIndex(max(0, self.cb_idioma.findData(config.get("idioma"))))
+        f.addRow(t("idioma") + ":", self.cb_idioma)
+        self.cb_tela = QComboBox()
+        self.cb_tela.addItem(t("auto"), "")
+        for s in QApplication.screens():
+            g = s.geometry()
+            self.cb_tela.addItem(f"{s.name()}  ({g.width()}×{g.height()})", s.name())
+        self.cb_tela.addItem(t("janela_teste"), "__janela__")
+        self.cb_tela.setCurrentIndex(max(0, self.cb_tela.findData(config.get("tela_karaoke"))))
+        f.addRow(t("tela_karaoke") + ":", self.cb_tela)
+        self.cb_audio = QComboBox()
+        for nome, desc in janela.tela2.lista_saidas_audio():
+            self.cb_audio.addItem(desc, nome)
+        self.cb_audio.setCurrentIndex(max(0, self.cb_audio.findData(config.get("audio_device"))))
+        f.addRow(t("saida_audio") + ":", self.cb_audio)
+        self.cb_qual = QComboBox()
+        for h in (480, 720, 1080):
+            self.cb_qual.addItem(f"{h}p", h)
+        self.cb_qual.setCurrentIndex(max(0, self.cb_qual.findData(int(config.get("qualidade")))))
+        f.addRow(t("qualidade") + ":", self.cb_qual)
+        self.sp_cant = QSpinBox()
+        self.sp_cant.setRange(0, 30)
+        self.sp_cant.setValue(int(config.get("segundos_cantando")))
+        f.addRow(t("seg_cantando") + ":", self.sp_cant)
+        self.sp_prox = QSpinBox()
+        self.sp_prox.setRange(0, 60)
+        self.sp_prox.setValue(int(config.get("segundos_proximo")))
+        f.addRow(t("seg_proximo") + ":", self.sp_prox)
+        v.addLayout(f)
+        self.ck_tada = QCheckBox(t("som_tada"))
+        self.ck_tada.setChecked(bool(config.get("som_tada")))
+        self.ck_marca = QCheckBox(t("marca_dagua"))
+        self.ck_marca.setChecked(bool(config.get("marca_dagua")))
+        self.ck_upd = QCheckBox(t("verificar_updates"))
+        self.ck_upd.setChecked(bool(config.get("verificar_updates")))
+        for c in (self.ck_tada, self.ck_marca, self.ck_upd):
+            v.addWidget(c)
+        # biblioteca
+        gb = QFrame()
+        gl = QVBoxLayout(gb)
+        gl.setContentsMargins(0, 8, 0, 0)
+        self.lb_bib = QLabel()
+        self.lb_bib.setWordWrap(True)
+        gl.addWidget(self.lb_bib)
+        hb = QHBoxLayout()
+        for txt, fn in ((t("abrir_pasta"), self._abrir), (t("mudar_pasta"), self._mudar), (t("limpar_bib"), self._limpar)):
+            b = botao(txt)
+            b.clicked.connect(fn)
+            hb.addWidget(b)
+        hb.addStretch(1)
+        gl.addLayout(hb)
+        v.addWidget(QLabel(f"<b>{t('biblioteca')}</b>"))
+        v.addWidget(gb)
+        self._info_bib()
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self._salvar)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+
+    def _info_bib(self) -> None:
+        b = self.janela.bib
+        tam = b.tamanho_bytes() / 1e9
+        self.lb_bib.setText(f"{b.pasta}\n{len(b.itens)} · {tam:.2f} GB")
+
+    def _abrir(self) -> None:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.janela.bib.pasta)))
+
+    def _mudar(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, t("mudar_pasta"), str(self.janela.bib.pasta))
+        if d:
+            self.janela.bib.mover_para(Path(d))
+            config.set("pasta_biblioteca", d)
+            self._info_bib()
+
+    def _limpar(self) -> None:
+        tam = f"{self.janela.bib.tamanho_bytes() / 1e9:.2f} GB"
+        if QMessageBox.question(self, NOME, t("limpar_bib_ok", tam=tam)) == QMessageBox.Yes:
+            self.janela.bib.limpar()
+            self._info_bib()
+
+    def _salvar(self) -> None:
+        if self.cb_idioma.currentData() != config.get("idioma"):
+            config.set("idioma", self.cb_idioma.currentData())
+            QMessageBox.information(self, NOME, t("reiniciar_idioma"))
+        tela_antes = config.get("tela_karaoke")
+        config.set("tela_karaoke", self.cb_tela.currentData())
+        if self.cb_audio.currentData() != config.get("audio_device"):
+            self.janela.tela2.definir_saida_audio(self.cb_audio.currentData())
+        config.set("qualidade", self.cb_qual.currentData())
+        config.set("segundos_cantando", self.sp_cant.value())
+        config.set("segundos_proximo", self.sp_prox.value())
+        config.set("som_tada", self.ck_tada.isChecked())
+        config.set("marca_dagua", self.ck_marca.isChecked())
+        config.set("verificar_updates", self.ck_upd.isChecked())
+        if tela_antes != self.cb_tela.currentData():
+            self.janela.tela2.posicionar()
+        self.accept()
+
+
+# ---------------------------------------------------------------- janela principal
+
+class JanelaPrincipal(QMainWindow):
+    _novidade = Signal(object)
+    _upd_prog = Signal(int)
+    _upd_fim = Signal(object, str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle(f"{NOME} by yoshirovr — v{VERSAO}")
+        self.setWindowIcon(QIcon(caminhos.recurso("icone.png")))
+        self.bib = Biblioteca()
+        self.fila = Fila(self.bib)
+        self.minis = Miniaturas()
+        self.tela2 = Tela2()
+        self.anunciado: str | None = None     # id do item cuja arte de "próximo" está na tela
+        self._linhas: dict[str, tuple[QListWidgetItem, LinhaFila]] = {}
+        self._novidade_atual: atualizacao.Novidade | None = None
+        self._montar()
+        self.fila.mudou.connect(self._fila_mudou)
+        self.fila.item_mudou.connect(self._item_mudou)
+        self.tela2.terminou.connect(self._video_terminou)
+        self.tela2.tempo.connect(self._tempo)
+        self.tela2.estado_mudou.connect(self._atualizar_controles)
+        self._novidade.connect(self._mostrar_novidade)
+        self._upd_prog.connect(lambda p: self.lb_balao.setText(
+            t("update_baixando", v=self._novidade_atual.versao if self._novidade_atual else "", p=p)))
+        self._upd_fim.connect(self._update_baixado)
+        self._fila_mudou()
+        self._timer_previa = QTimer(self)
+        self._timer_previa.timeout.connect(self._previa)
+        self._timer_previa.start(333)
+        QApplication.instance().installEventFilter(self)
+        geo = config.get("geometria")
+        if geo:
+            self.restoreGeometry(bytes.fromhex(geo))
+        else:
+            self.resize(1400, 860)
+        QTimer.singleShot(200, self._depois_de_abrir)
+
+    # ------------------------------------------------------------ montagem
+    def _montar(self) -> None:
+        central = QWidget()
+        vc = QVBoxLayout(central)
+        vc.setContentsMargins(0, 0, 0, 0)
+        vc.setSpacing(0)
+        self.cab = Cabecalho()
+        b_conf = botao("⚙ " + t("config"))
+        b_conf.clicked.connect(lambda: DialogoConfig(self).exec())
+        b_sobre = botao("? " + t("sobre"))
+        b_sobre.clicked.connect(self._sobre)
+        self.cab.botoes.addWidget(b_conf)
+        self.cab.botoes.addWidget(b_sobre)
+        vc.addWidget(self.cab)
+
+        # balão de atualização
+        self.balao = QFrame()
+        self.balao.setObjectName("balao")
+        hb = QHBoxLayout(self.balao)
+        hb.setContentsMargins(10, 6, 10, 6)
+        self.lb_balao = QLabel()
+        self.lb_balao.setStyleSheet("font-weight:bold;")
+        self.b_upd = botao("⬇ " + t("update_agora"), "verde")
+        self.b_upd.clicked.connect(self._atualizar_app)
+        b_nov = botao(t("update_novidades"))
+        b_nov.clicked.connect(lambda: self._novidade_atual and webbrowser.open(self._novidade_atual.pagina))
+        b_dep = botao(t("update_depois"))
+        b_dep.clicked.connect(self.balao.hide)
+        hb.addWidget(QLabel("ℹ"))
+        hb.addWidget(self.lb_balao, 1)
+        hb.addWidget(b_nov)
+        hb.addWidget(b_dep)
+        hb.addWidget(self.b_upd)
+        self.balao.hide()
+        wrap = QWidget()
+        wl = QVBoxLayout(wrap)
+        wl.setContentsMargins(8, 6, 8, 0)
+        wl.addWidget(self.balao)
+        vc.addWidget(wrap)
+
+        split = QSplitter(Qt.Horizontal)
+        split.setHandleWidth(6)
+        # esquerda: abas
+        self.abas = QTabWidget()
+        self.aba_busca = AbaBusca(self.bib, self.minis)
+        self.aba_busca.adicionar.connect(self.pedir_adicionar)
+        self.abas.addTab(self.aba_busca, "🔍 " + t("tab_busca"))
+        self.aba_yt = None
+        if TEM_WEB:
+            self.aba_yt = AbaYouTube()
+            self.aba_yt.adicionar.connect(self.pedir_adicionar)
+            self.abas.addTab(self.aba_yt, "▶ " + t("tab_youtube"))
+        self.aba_hist = AbaHistorico(self.fila)
+        self.abas.addTab(self.aba_hist, "📜 " + t("tab_historico"))
+        self.abas.currentChanged.connect(self._aba_mudou)
+        esq = QWidget()
+        le = QVBoxLayout(esq)
+        le.setContentsMargins(8, 8, 2, 8)
+        le.addWidget(self.abas)
+        split.addWidget(esq)
+
+        # direita: painel de tarefas XP
+        painel = QFrame()
+        painel.setObjectName("painel")
+        lp = QVBoxLayout(painel)
+        lp.setContentsMargins(10, 10, 10, 10)
+        lp.setSpacing(10)
+        cx_agora, va, _ = caixa_xp("🎤 " + t("agora"))
+        topo = QHBoxLayout()
+        self.lb_previa = QLabel()
+        self.lb_previa.setObjectName("previa")
+        self.lb_previa.setFixedSize(256, 144)
+        self.lb_previa.setToolTip(t("previa"))
+        topo.addWidget(self.lb_previa)
+        info = QVBoxLayout()
+        self.lb_cantor = QLabel(t("ninguem"))
+        self.lb_cantor.setObjectName("cantor")
+        self.lb_cantor.setWordWrap(True)
+        self.lb_musica = QLabel("")
+        self.lb_musica.setObjectName("musica_atual")
+        self.lb_musica.setWordWrap(True)
+        self.lb_aviso = QLabel("")
+        self.lb_aviso.setObjectName("aviso")
+        self.lb_aviso.setWordWrap(True)
+        self.lb_aviso.hide()
+        info.addWidget(self.lb_cantor)
+        info.addWidget(self.lb_musica)
+        info.addWidget(self.lb_aviso)
+        info.addStretch(1)
+        topo.addLayout(info, 1)
+        va.addLayout(topo)
+        ht = QHBoxLayout()
+        self.lb_t = QLabel("0:00")
+        self.sl_t = QSlider(Qt.Horizontal)
+        self.sl_t.setRange(0, 1000)
+        self.sl_t.sliderReleased.connect(lambda: self.tela2.buscar(self.sl_t.value() / 1000 * self.tela2.dur))
+        self.lb_d = QLabel("0:00")
+        ht.addWidget(self.lb_t)
+        ht.addWidget(self.sl_t, 1)
+        ht.addWidget(self.lb_d)
+        va.addLayout(ht)
+        hc = QHBoxLayout()
+        self.b_principal = botao(t("chamar"), "verde")
+        self.b_principal.setMinimumWidth(170)
+        self.b_principal.clicked.connect(self.acao_principal)
+        self.b_pular = botao("⏭ " + t("pular"), dica="N")
+        self.b_pular.clicked.connect(self.pular)
+        self.b_recomecar = botao("⟲ " + t("recomecar"))
+        self.b_recomecar.clicked.connect(self.tela2.recomecar)
+        hc.addWidget(self.b_principal, 1)
+        hc.addWidget(self.b_pular)
+        hc.addWidget(self.b_recomecar)
+        va.addLayout(hc)
+        htom = QHBoxLayout()
+        htom.addWidget(QLabel(f"<b>{t('tom')}</b>"))
+        b_m = botao("♭ −", "tom", "↓")
+        b_m.clicked.connect(lambda: self.mudar_tom_atual(-1))
+        self.lb_tom = QLabel(fmt_tom(0))
+        self.lb_tom.setObjectName("tom_valor")
+        b_p = botao("♯ +", "tom", "↑")
+        b_p.clicked.connect(lambda: self.mudar_tom_atual(+1))
+        htom.addWidget(b_m)
+        htom.addWidget(self.lb_tom)
+        htom.addWidget(b_p)
+        htom.addSpacing(12)
+        htom.addWidget(QLabel(f"<b>{t('volume')}</b>"))
+        self.sl_vol = QSlider(Qt.Horizontal)
+        self.sl_vol.setRange(0, 150)
+        self.sl_vol.setValue(100)
+        self.sl_vol.valueChanged.connect(self._volume_atual)
+        htom.addWidget(self.sl_vol, 1)
+        va.addLayout(htom)
+        self.b_panico = botao("🚨 " + t("panico"), "panico", t("panico_dica"))
+        self.b_panico.setCheckable(True)
+        self.b_panico.clicked.connect(self.panico)
+        va.addWidget(self.b_panico)
+        lp.addWidget(cx_agora)
+
+        cx_fila, vf, self.lb_titulo_fila = caixa_xp("📋 " + t("fila"), "fila")
+        self.lista = QListWidget()
+        self.lista.setObjectName("fila")
+        self.lista.setDragDropMode(QAbstractItemView.InternalMove)
+        self.lista.setDefaultDropAction(Qt.MoveAction)
+        self.lista.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.lista.model().rowsMoved.connect(self._arrastou)
+        self.lista.itemDoubleClicked.connect(lambda it: self.editar_item(it.data(Qt.UserRole)))
+        self.lb_vazia = QLabel(t("fila_vazia"))
+        self.lb_vazia.setAlignment(Qt.AlignCenter)
+        self.lb_vazia.setWordWrap(True)
+        self.lb_vazia.setStyleSheet("color:#4B3FA8; padding:20px;")
+        vf.addWidget(self.lb_vazia)
+        vf.addWidget(self.lista, 1)
+        lp.addWidget(cx_fila, 1)
+        split.addWidget(painel)
+        split.setStretchFactor(0, 5)
+        split.setStretchFactor(1, 4)
+        split.setSizes([760, 600])
+        vc.addWidget(split, 1)
+        self.setCentralWidget(central)
+        self.statusBar().addWidget(QLabel(t("atalhos")))
+        self.lb_status = QLabel()
+        self.statusBar().addPermanentWidget(self.lb_status)
+
+    def _depois_de_abrir(self) -> None:
+        self.tela2.posicionar()
+        self.tela2.iniciar_mpv()
+        self.tela2.mostrar_espera()
+        self.activateWindow()
+        self._atualizar_controles()
+        if config.get("verificar_updates"):
+            threading.Thread(target=self._verificar_update, daemon=True).start()
+        threading.Thread(target=ytdlp.atualizar_ytdlp, daemon=True).start()
+
+    def _aba_mudou(self, i: int) -> None:
+        if self.aba_yt is not None and self.abas.widget(i) is self.aba_yt:
+            self.aba_yt.carregar()
+
+    # ------------------------------------------------------------ fila
+    def pedir_adicionar(self, video_id: str, titulo: str, canal: str, duracao: int) -> None:
+        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo)
+        if dlg.exec() == QDialog.Accepted:
+            v = dlg.valores()
+            self.fila.adicionar(Item(video_id=video_id, titulo=v["titulo"] or titulo, participante=v["participante"],
+                                     canal=canal, duracao=duracao, tom=v["tom"]))
+
+    def editar_item(self, item_id: str) -> None:
+        it = self.fila.por_id(item_id)
+        if not it:
+            return
+        dlg = DialogoItem(self, self.fila, self.minis, it.video_id, it.titulo, item=it)
+        if dlg.exec() == QDialog.Accepted:
+            self.fila.editar(item_id, **dlg.valores())
+            if self.fila.atual and self.fila.atual.id == item_id:
+                self.tela2.set_tom(it.tom)
+                self.tela2.set_volume(it.volume)
+            self._fila_mudou()
+
+    def mudar_tom_item(self, item_id: str, d: int) -> None:
+        it = self.fila.por_id(item_id)
+        if it:
+            self.fila.editar(item_id, tom=it.tom + d)
+
+    def _fila_mudou(self) -> None:
+        self.lista.blockSignals(True)
+        self.lista.clear()
+        self._linhas.clear()
+        for n, it in enumerate(self.fila.itens, 1):
+            li = QListWidgetItem()
+            li.setData(Qt.UserRole, it.id)
+            w = LinhaFila(self, it, n)
+            li.setSizeHint(w.sizeHint())
+            self.lista.addItem(li)
+            self.lista.setItemWidget(li, w)
+            self._linhas[it.id] = (li, w)
+        self.lista.blockSignals(False)
+        vazia = not self.fila.itens
+        self.lb_vazia.setVisible(vazia)
+        self.lista.setVisible(not vazia)
+        self.lb_titulo_fila.setText(f"📋 {t('fila')} ({len(self.fila.itens)})")
+        # o cartaz e a faixa "próximo" acompanham quem é o primeiro da fila agora
+        prox = self.fila.proximo()
+        self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
+        if self.anunciado and not self.tela2.tocando:
+            if not prox:
+                self.anunciado = None
+                self.tela2.mostrar_espera()
+            elif prox.id != self.anunciado or self.tela2.arte.nome != prox.participante \
+                    or self.tela2.arte.musica != prox.titulo:
+                self.anunciado = prox.id
+                self.tela2.arte.mostrar_proximo(prox.participante, prox.titulo)
+        self._atualizar_controles()
+
+    def _item_mudou(self, item_id: str) -> None:
+        it = self.fila.por_id(item_id)
+        if it and item_id in self._linhas:
+            self._linhas[item_id][1].atualizar(it)
+        if it and self.fila.atual and it.id == self.fila.atual.id:
+            self.lb_tom.setText(fmt_tom(it.tom))
+        if it and it.estado == "pronto":
+            self.aba_busca.atualizar_marcas()
+        prox = self.fila.proximo()
+        if prox and prox.id == item_id and self.anunciado == item_id:
+            self.lb_tom.setText(fmt_tom(prox.tom))
+            if (self.tela2.arte.nome, self.tela2.arte.musica) != (prox.participante, prox.titulo):
+                self.tela2.arte.mostrar_proximo(prox.participante, prox.titulo)
+
+    def _arrastou(self, *_a) -> None:
+        ids = [self.lista.item(i).data(Qt.UserRole) for i in range(self.lista.count())]
+        QTimer.singleShot(0, lambda: self.fila.reordenar(ids))   # reconstrói as linhas depois do drop
+
+    # ------------------------------------------------------------ fluxo do karaokê
+    def estado(self) -> str:
+        if self.tela2.panico:
+            return "panico"
+        if self.tela2.tocando:
+            return "pausado" if self.tela2.pausado else "tocando"
+        if self.anunciado:
+            return "anuncio"
+        return "espera"
+
+    def acao_principal(self) -> None:
+        e = self.estado()
+        if e == "espera" and self.fila.itens:
+            self.anunciar()
+        elif e == "anuncio":
+            self.comecar()
+        elif e == "tocando":
+            self.tela2.pausar(True)
+        elif e == "pausado":
+            self.tela2.pausar(False)
+        elif e == "panico":
+            self.panico(False)
+
+    def anunciar(self) -> None:
+        prox = self.fila.proximo()
+        if not prox:
+            self.anunciado = None
+            self.tela2.mostrar_espera()
+        else:
+            self.anunciado = prox.id
+            self.tela2.mostrar_proximo(prox.participante, prox.titulo)
+        self._atualizar_controles()
+
+    def comecar(self) -> None:
+        it = self.fila.tirar_proximo()
+        self.anunciado = None
+        if not it:
+            self._atualizar_controles()
+            return
+        arq = self.fila.arquivo_de(it)
+        if arq:
+            fonte, ganho = str(arq), self.bib.ganho(it.video_id)
+            self.lb_aviso.hide()
+        else:
+            fonte, ganho = ytdlp.url_video(it.video_id), 0.0
+            self.lb_aviso.setText("⚠ " + t("tocando_internet"))
+            self.lb_aviso.show()
+        prox = self.fila.proximo()
+        self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
+        self.tela2.tocar(fonte, it.tom, it.volume, ganho, it.participante, it.titulo)
+        self.sl_vol.blockSignals(True)
+        self.sl_vol.setValue(it.volume)
+        self.sl_vol.blockSignals(False)
+        self._atualizar_controles()
+
+    def _video_terminou(self) -> None:
+        self.fila.terminar_atual()
+        self.lb_aviso.hide()
+        self.anunciar()
+
+    def pular(self) -> None:
+        e = self.estado()
+        if e in ("tocando", "pausado", "panico"):
+            self.tela2.parar()
+            self.b_panico.setChecked(False)
+            self._video_terminou()
+        elif e == "anuncio":   # pula quem foi chamado: vai pro fim da fila
+            prox = self.fila.proximo()
+            if prox and len(self.fila.itens) > 1:
+                self.fila.mover(prox.id, len(self.fila.itens))
+                self.anunciar()
+
+    def panico(self, ligar: bool) -> None:
+        self.b_panico.setChecked(ligar)
+        self.tela2.set_panico(ligar)
+        if not ligar and not self.tela2.tocando:
+            if self.anunciado:
+                self.anunciar()
+        self._atualizar_controles()
+
+    def mudar_tom_atual(self, d: int) -> None:
+        if self.fila.atual:
+            it = self.fila.atual
+            self.fila.editar(it.id, tom=it.tom + d)
+            self.tela2.set_tom(it.tom)
+            self.lb_tom.setText(fmt_tom(it.tom))
+        elif self.anunciado and self.fila.proximo():
+            self.mudar_tom_item(self.fila.proximo().id, d)
+            self.lb_tom.setText(fmt_tom(self.fila.proximo().tom))
+
+    def _volume_atual(self, v: int) -> None:
+        if self.fila.atual:
+            self.fila.editar(self.fila.atual.id, volume=v)
+            self.tela2.set_volume(v)
+
+    def _tempo(self, pos: float, dur: float) -> None:
+        self.lb_t.setText(fmt_tempo(pos))
+        self.lb_d.setText(fmt_tempo(dur))
+        if dur > 0 and not self.sl_t.isSliderDown():
+            self.sl_t.setValue(int(pos / dur * 1000))
+
+    def _atualizar_controles(self) -> None:
+        e = self.estado()
+        b = self.b_principal
+        if e == "espera":
+            b.setText("📣 " + t("chamar"))
+            b.setEnabled(bool(self.fila.itens))
+        elif e == "anuncio":
+            b.setText("▶ " + t("comecar"))
+            b.setEnabled(True)
+        elif e == "tocando":
+            b.setText("⏸ " + t("pausar"))
+            b.setEnabled(True)
+        elif e == "pausado":
+            b.setText("▶ " + t("continuar"))
+            b.setEnabled(True)
+        else:
+            b.setText("↩ " + t("voltar_video"))
+            b.setEnabled(True)
+        tocando = e in ("tocando", "pausado", "panico")
+        self.b_pular.setEnabled(tocando or (e == "anuncio" and len(self.fila.itens) > 1))
+        self.b_recomecar.setEnabled(tocando)
+        self.sl_t.setEnabled(tocando)
+        self.sl_vol.setEnabled(self.fila.atual is not None)
+        self.b_panico.setChecked(e == "panico")
+        if self.fila.atual and tocando:
+            self.lb_cantor.setText(self.fila.atual.participante)
+            self.lb_musica.setText("♪ " + self.fila.atual.titulo)
+            self.lb_tom.setText(fmt_tom(self.fila.atual.tom))
+        elif e == "anuncio" and self.fila.proximo():
+            p = self.fila.proximo()
+            self.lb_cantor.setText(t("anunciando", nome=p.participante))
+            self.lb_musica.setText("♪ " + p.titulo)
+            self.lb_tom.setText(fmt_tom(p.tom))
+        else:
+            self.lb_cantor.setText(t("ninguem"))
+            self.lb_musica.setText("")
+            self.lb_tom.setText(fmt_tom(0))
+            self.lb_t.setText("0:00")
+            self.lb_d.setText("0:00")
+            self.sl_t.setValue(0)
+        baixando = sum(1 for i in self.fila.itens if i.estado == "baixando")
+        self.lb_status.setText(f"⬇ {baixando}" if baixando else "")
+
+    def _previa(self) -> None:
+        if not self.isVisible():
+            return
+        img = self.tela2.previa(self.lb_previa.width())
+        if img is not None and not img.isNull():
+            self.lb_previa.setPixmap(QPixmap.fromImage(img).scaled(
+                self.lb_previa.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        baixando = sum(1 for i in self.fila.itens if i.estado == "baixando")
+        self.lb_status.setText(f"⬇ {baixando}" if baixando else "")
+
+    # ------------------------------------------------------------ atalhos
+    def eventFilter(self, obj, ev) -> bool:
+        if ev.type() != QEvent.KeyPress or not self.isActiveWindow():
+            return False
+        k = ev.key()
+        if k == Qt.Key_F12:
+            self.panico(not self.tela2.panico)
+            return True
+        foco = QApplication.focusWidget()
+        if isinstance(foco, (QLineEdit, QComboBox, QSpinBox)):
+            return False
+        if self.aba_yt is not None and foco is not None and (foco is self.aba_yt.view or self.aba_yt.view.isAncestorOf(foco)):
+            return False
+        if ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier):
+            return False
+        if k == Qt.Key_Space:
+            if self.b_principal.isEnabled():
+                self.acao_principal()
+            return True
+        if k == Qt.Key_Up:
+            self.mudar_tom_atual(+1)
+            return True
+        if k == Qt.Key_Down:
+            self.mudar_tom_atual(-1)
+            return True
+        if k == Qt.Key_N:
+            self.pular()
+            return True
+        return False
+
+    # ------------------------------------------------------------ atualização do app
+    def _verificar_update(self) -> None:
+        try:
+            nov = atualizacao.verificar()
+        except Exception:  # noqa: BLE001 - sem internet / sem release ainda
+            return
+        if nov and nov.versao != config.get("pular_versao"):
+            self._novidade.emit(nov)
+
+    def _mostrar_novidade(self, nov: atualizacao.Novidade) -> None:
+        self._novidade_atual = nov
+        self.lb_balao.setText(t("update_tem", v=nov.versao))
+        self.b_upd.setEnabled(True)
+        self.balao.show()
+
+    def _atualizar_app(self) -> None:
+        nov = self._novidade_atual
+        if not nov:
+            return
+        if atualizacao.modo() == "fonte":
+            QMessageBox.information(self, NOME, t("update_fonte"))
+            webbrowser.open(nov.pagina)
+            return
+        self.b_upd.setEnabled(False)
+
+        def rodar() -> None:
+            try:
+                fn = atualizacao.aplicar(nov, lambda f: self._upd_prog.emit(int(f * 100)))
+                self._upd_fim.emit(fn, "")
+            except Exception as e:  # noqa: BLE001
+                self._upd_fim.emit(None, str(e))
+        threading.Thread(target=rodar, daemon=True).start()
+
+    def _update_baixado(self, fn, erro: str) -> None:
+        if erro or fn is None:
+            self.lb_balao.setText(t("update_erro", e=erro))
+            self.b_upd.setEnabled(True)
+            return
+        self.lb_balao.setText(t("update_ok"))
+        self._fechar_de_vez()
+        fn()
+        QApplication.instance().exit(0)
+
+    # ------------------------------------------------------------ fechar
+    def _sobre(self) -> None:
+        QMessageBox.about(self, NOME,
+                          f"<h3>{NOME} by yoshirovr</h3><p>v{VERSAO}</p>"
+                          f"<p><a href='{SITE}'>{SITE}</a></p>"
+                          "<p>GPL-3.0 · mpv · yt-dlp · FFmpeg · Qt</p>")
+
+    def _fechar_de_vez(self) -> None:
+        config.set("geometria", bytes(self.saveGeometry()).hex())
+        self.fila.salvar()
+        self.tela2._pode_fechar = True
+        self.tela2.encerrar()
+        self.tela2.close()
+
+    def closeEvent(self, ev) -> None:
+        if self.tela2.tocando and QMessageBox.question(self, NOME, t("sair_ok")) != QMessageBox.Yes:
+            ev.ignore()
+            return
+        self._fechar_de_vez()
+        ev.accept()
+        QApplication.instance().exit(0)

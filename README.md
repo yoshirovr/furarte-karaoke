@@ -1,0 +1,85 @@
+<p align="center"><img src="furarte_karaoke/recursos/logo.png" width="360" alt="FurArte"></p>
+
+# FurArte Karaokê — App by yoshirovr
+
+**[Português](#português) · [English](#english)**
+
+---
+
+## Português
+
+App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel do operador e na segunda tela (TV/projetor) passa o vídeo do karaokê.
+
+### O que ele faz
+- **Busca** de karaokês do YouTube (com miniaturas) e aba com o **YouTube de verdade** pra navegar — escolheu o vídeo, clica em **Adicionar à fila** e digita o nome de quem vai cantar.
+- **Fila** em ordem de chegada; dá pra **arrastar** pra reordenar. Avisa se a pessoa já tem música na fila.
+- Os vídeos são **baixados** em segundo plano (sem anúncio na hora de cantar) e ficam numa **biblioteca** — da próxima vez aparecem primeiro e tocam sem internet. Se a vez chegar antes de terminar de baixar, toca direto da internet.
+- **Tom** (♭/♯, de −6 a +6 semitons) por música, e dá pra mudar **ao vivo**, no meio da música.
+- **Volume igualado** sozinho entre os vídeos, mais um ajuste de volume por música.
+- Na segunda tela:
+  - quando a fila está vazia, aparece um **céu animado da FurArte** com "Peça sua música!";
+  - quando acaba uma música, aparece o **cartaz do próximo(a)**, com o nome e a música e um "ta-dá";
+  - durante a música, aparecem uma faixa **"Cantando agora"** no começo, **"Próximo:"** no final e a pata no canto.
+- **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv).
+- **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · F12 = pânico.
+- **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
+
+### Baixar
+Pegue a versão mais nova em **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:
+- **Windows 10/11**: `FurArteKaraoke.exe`. É só abrir. Na primeira vez ele baixa o player (mpv), o ffmpeg, o yt-dlp e o deno (~200 MB).
+- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Rode `chmod +x FurArteKaraoke-x86_64.AppImage` e abra. Precisa de uma distro de 2024 pra frente (Ubuntu 24.04, Fedora 40…). No Wayland ele roda via XWayland.
+
+> O Windows pode mostrar "O Windows protegeu o computador" porque o .exe não é assinado: clique em **Mais informações → Executar assim mesmo**.
+
+### Como usar numa noite de karaokê
+1. Ligue a TV/projetor como **segunda tela** (modo "Estender"). O app abre o karaokê nela sozinho. Em ⚙ Configurações dá pra escolher a tela e a saída de som.
+2. Busque a música, clique em **Adicionar à fila** e digite o nome.
+3. **Chamar próximo** mostra o cartaz na TV. Quando a pessoa estiver com o microfone, clique em **Começar**.
+4. Quando a música acaba, o cartaz do próximo aparece sozinho, e o app espera você clicar em **Começar** de novo.
+
+### Rodar pelo código
+```
+pip install -r requirements.txt
+python rodar.py
+```
+No Linux, instale antes a libmpv: `sudo apt install libmpv2`.
+
+### Gerar os executáveis
+- Windows: `tools\empacotar\compilar_exe.bat`
+- Linux: `bash tools/empacotar/compilar_appimage.sh`
+- Publicar uma tag `vX.Y.Z` faz o GitHub Actions gerar os dois e criar a release (que o app usa pra se atualizar).
+
+---
+
+## English
+
+A karaoke app for **live events with two screens**: the operator panel stays on your monitor and the karaoke video plays on the second screen (TV or projector).
+
+### Features
+- **Search** YouTube karaoke videos (with thumbnails), plus a tab with the **real YouTube** to browse. Pick a video, click **Add to queue** and type the singer's name.
+- **Queue** in arrival order, with **drag** to reorder. It warns you when someone already has a song in the queue.
+- Videos are **downloaded** in the background, so there are no ads while people sing. They stay in a **library**, show up first next time and play offline. If someone's turn comes before the download finishes, the video streams instead.
+- **Key change** per song (♭/♯, −6 to +6 semitones), which also works **live**, mid-song.
+- **Automatic volume matching** between videos, plus a per-song volume.
+- On the second screen:
+  - an **animated FurArte sky** with "Request your song!" while the queue is empty;
+  - a big **"Up next" poster** with the name and song, plus a "ta-da", when a song ends;
+  - a **"Now singing"** banner at the start of each song, **"Next:"** near the end and the paw watermark in the corner.
+- **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export.
+- **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · F12 = panic.
+- **Self-updating**: when a new version is out, a notice with "Update now" shows up.
+
+### Download
+Get the latest version from **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:
+- **Windows 10/11**: `FurArteKaraoke.exe`. On first run it downloads mpv, ffmpeg, yt-dlp and deno (~200 MB).
+- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Make it executable with `chmod +x` and run it. It needs a 2024+ distro (Ubuntu 24.04, Fedora 40…) and runs under XWayland on Wayland.
+
+### Run from source
+```
+pip install -r requirements.txt
+python rodar.py
+```
+
+---
+
+GPL-3.0 · Made by [yoshirovr](https://yoshirovr.com) for FurArte. Uses [mpv](https://mpv.io), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org), [Qt for Python](https://www.qt.io/qt-for-python) and the [Russo One](https://fonts.google.com/specimen/Russo+One) font (OFL).

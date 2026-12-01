@@ -1,0 +1,98 @@
+"""Abre o FurArte Karaokê: python -m furarte_karaoke"""
+from __future__ import annotations
+
+import os
+import sys
+import threading
+import traceback
+
+if sys.platform.startswith("linux"):
+    # o mpv desenha dentro da janela pelo id nativo, que só existe no X11 (Wayland roda via XWayland)
+    os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtGui import QIcon
+from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QProgressBar, QVBoxLayout
+
+from . import NOME, caminhos, config, dependencias, estilo
+from .textos import definir_idioma, t
+
+
+class DialogoDependencias(QDialog):
+    _prog = Signal(str, float)
+    _fim = Signal(str)
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setWindowTitle(t("deps_titulo"))
+        self.setWindowIcon(QIcon(caminhos.recurso("icone.png")))
+        self.setMinimumWidth(440)
+        self.setWindowFlag(Qt.WindowContextHelpButtonHint, False)
+        v = QVBoxLayout(self)
+        txt = QLabel(t("deps_texto"))
+        txt.setWordWrap(True)
+        v.addWidget(txt)
+        self.lb = QLabel("")
+        v.addWidget(self.lb)
+        self.barra = QProgressBar()
+        self.barra.setRange(0, 1000)
+        v.addWidget(self.barra)
+        self.erro = ""
+        self._prog.connect(self._mostrar)
+        self._fim.connect(self._acabou)
+        threading.Thread(target=self._rodar, daemon=True).start()
+
+    def _mostrar(self, etapa: str, f: float) -> None:
+        self.lb.setText(t("deps_baixando", x=etapa))
+        self.barra.setValue(int(f * 1000))
+
+    def _rodar(self) -> None:
+        for nome, fn in dependencias.ETAPAS:
+            try:
+                self._prog.emit(nome, 0.0)
+                fn(lambda e, f: self._prog.emit(e, f))
+            except Exception as e:  # noqa: BLE001
+                self._fim.emit(t("deps_linux") if nome == "mpv" and not caminhos.WINDOWS
+                               else t("deps_erro", x=nome, e=e))
+                return
+        self._fim.emit("")
+
+    def _acabou(self, erro: str) -> None:
+        self.erro = erro
+        if erro:
+            self.reject()
+        else:
+            self.accept()
+
+    def closeEvent(self, ev) -> None:
+        ev.ignore()   # não dá pra fechar no meio do download
+
+
+def main() -> int:
+    definir_idioma(config.get("idioma") or "")
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)   # exigido pelo QtWebEngine
+    app = QApplication(sys.argv)
+    app.setApplicationName("FurArteKaraoke")
+    app.setApplicationDisplayName(NOME)
+    app.setWindowIcon(QIcon(caminhos.recurso("icone.png")))
+    app.setStyleSheet(estilo.folha())
+
+    if dependencias.faltando():
+        dlg = DialogoDependencias()
+        dlg.exec()
+        if dlg.erro or dependencias.faltando():
+            QMessageBox.critical(None, t("erro"), dlg.erro or t("deps_erro", x=", ".join(dependencias.faltando()), e="?"))
+            return 1
+
+    try:
+        from .gui import JanelaPrincipal   # importa o player só depois que a libmpv existe
+        janela = JanelaPrincipal()
+    except Exception:  # noqa: BLE001
+        QMessageBox.critical(None, t("erro"), traceback.format_exc())
+        return 1
+    janela.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,47 @@
+# Ao publicar uma tag v*, gera o .exe (Windows) e o AppImage (Linux) e cria a release.
+# O app confere as releases pra se atualizar sozinho.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: python -m pip install -r requirements.txt pyinstaller
+      - run: python -m PyInstaller --noconfirm --clean tools/empacotar/FurArteKaraoke.spec
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/FurArteKaraoke.exe }
+
+  linux:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y libmpv2 libxcb-cursor0 file
+      - run: bash tools/empacotar/compilar_appimage.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: dist/FurArteKaraoke-x86_64.AppImage }
+
+  release:
+    needs: [windows, linux]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: arquivos, merge-multiple: true }
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            arquivos/FurArteKaraoke.exe
+            arquivos/FurArteKaraoke-x86_64.AppImage
+          generate_release_notes: true
