@@ -1,6 +1,7 @@
 """Janela do operador: busca / YouTube à esquerda, agora + fila à direita."""
 from __future__ import annotations
 
+import logging
 import threading
 import time
 import webbrowser
@@ -883,6 +884,9 @@ class JanelaPrincipal(QMainWindow):
         self.statusBar().addPermanentWidget(self.lb_status)
 
     def _depois_de_abrir(self) -> None:
+        logging.getLogger("furarte").info("navegador YouTube: %s · mpv: %s · ffmpeg: %s · yt-dlp: %s · deno: %s",
+                                          TEM_WEB, caminhos.achar_libmpv(), caminhos.achar_ffmpeg(),
+                                          caminhos.achar_ytdlp(), caminhos.achar_deno())
         self.tela2.posicionar()
         self.tela2.iniciar_mpv()
         self.tela2.mostrar_espera()

@@ -28,7 +28,7 @@ app.setStyleSheet(estilo.folha())
 app.setWindowIcon(QIcon(caminhos.recurso("icone.png")))
 
 if dependencias.faltando():
-    from furarte_karaoke.__main__ import DialogoDependencias
+    from furarte_karaoke.app import DialogoDependencias
     d = DialogoDependencias()
     QTimer.singleShot(1500, lambda: d.grab().save(os.path.join(saida, "g0_deps.png")))
     d.exec()

@@ -21,7 +21,7 @@ a = Analysis(
     pathex=[str(RAIZ)],
     binaries=binarios,
     datas=[(str(RAIZ / "furarte_karaoke" / "recursos"), "furarte_karaoke/recursos")],
-    hiddenimports=["mpv", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore", "PySide6.QtNetwork"],
+    hiddenimports=["mpv", "furarte_karaoke.app", "furarte_karaoke.gui", "furarte_karaoke.player", "PySide6.QtWebEngineWidgets", "PySide6.QtWebEngineCore", "PySide6.QtNetwork"],
     excludes=["tkinter", "yt_dlp", "PySide6.Qt3DCore", "PySide6.QtCharts", "PySide6.QtDataVisualization",
               "PySide6.QtMultimedia", "PySide6.QtQuick3D", "PySide6.QtPdf", "PySide6.QtBluetooth",
               "PySide6.QtSensors", "PySide6.QtSerialPort", "PySide6.QtSql", "PySide6.QtTest",
