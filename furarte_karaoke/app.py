@@ -11,12 +11,12 @@ if sys.platform.startswith("linux"):
     # o mpv desenha dentro da janela pelo id nativo, que só existe no X11 (Wayland roda via XWayland)
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QLibraryInfo, Qt, QTranslator, Signal
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QProgressBar, QVBoxLayout
 
 from . import VERSAO, caminhos, config, dependencias, estilo
-from .textos import definir_idioma, t
+from .textos import definir_idioma, idioma, t
 
 
 class DialogoDependencias(QDialog):
@@ -94,6 +94,10 @@ def main() -> int:
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)   # exigido pelo QtWebEngine
     app = QApplication(sys.argv)
     app.setApplicationName("FurArteKaraoke")
+    if idioma() == "pt":           # botões padrão do Qt (Sim/Não/Cancelar) em português
+        tr = QTranslator(app)
+        if tr.load("qtbase_pt_BR", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+            app.installTranslator(tr)
     app.setWindowIcon(QIcon(caminhos.recurso("icone.png")))
     app.setStyleSheet(estilo.folha())
 

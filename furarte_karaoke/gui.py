@@ -145,7 +145,7 @@ class Cabecalho(QWidget):
 
 class DialogoItem(QDialog):
     def __init__(self, parent, fila: Fila, minis: Miniaturas, video_id: str, titulo: str,
-                 item: Item | None = None) -> None:
+                 item: Item | None = None, nome: str = "", tom: int = 0) -> None:
         super().__init__(parent)
         self.fila = fila
         self.item = item
@@ -203,6 +203,11 @@ class DialogoItem(QDialog):
             self.cb_nome.setEditText(item.participante)
             self.tom = item.tom
             self.lb_tom.setText(fmt_tom(item.tom))
+        else:
+            if nome:
+                self.cb_nome.setEditText(nome)
+            self.tom = max(TOM_MIN, min(TOM_MAX, int(tom or 0)))
+            self.lb_tom.setText(fmt_tom(self.tom))
         topo.addLayout(form, 1)
         v.addLayout(topo)
         self.aviso = QLabel()
@@ -219,7 +224,9 @@ class DialogoItem(QDialog):
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
         self.cb_nome.editTextChanged.connect(self._ver_aviso)
+        self._ver_aviso(self.cb_nome.currentText())
         self.cb_nome.setFocus()
+        self.cb_nome.lineEdit().selectAll()
 
     def _mudar_tom(self, d: int) -> None:
         self.tom = max(TOM_MIN, min(TOM_MAX, self.tom + d))
@@ -451,22 +458,150 @@ class AbaYouTube(QWidget):
         self.adicionar.emit(vid, ytdlp.limpar_titulo(titulo), "", 0)
 
 
+# ---------------------------------------------------------------- aba Biblioteca
+
+class AbaBiblioteca(QWidget):
+    adicionar = Signal(str, str, str, int)
+
+    ORDENS = ("ordem_cantadas", "ordem_recentes", "ordem_az")
+
+    def __init__(self, bib: Biblioteca, minis: Miniaturas, tocando_agora) -> None:
+        super().__init__()
+        self.bib, self.minis, self._tocando_agora = bib, minis, tocando_agora
+        v = QVBoxLayout(self)
+        h = QHBoxLayout()
+        self.ed = QLineEdit()
+        self.ed.setPlaceholderText("🔍 " + t("bib_buscar"))
+        self.ed.setClearButtonEnabled(True)
+        self.cb_ordem = QComboBox()
+        for k in self.ORDENS:
+            self.cb_ordem.addItem(t(k), k)
+        h.addWidget(self.ed, 1)
+        h.addWidget(self.cb_ordem)
+        v.addLayout(h)
+        self.lista = QListWidget()
+        self.lista.setIconSize(QSize(128, 72))
+        self.lista.setSpacing(2)
+        self.lista.setAlternatingRowColors(True)
+        self.lista.itemDoubleClicked.connect(self._add)
+        self.lista.currentItemChanged.connect(lambda *_: self._botoes())
+        v.addWidget(self.lista, 1)
+        self.vazia = QLabel(t("bib_vazia"))
+        self.vazia.setAlignment(Qt.AlignCenter)
+        self.vazia.setWordWrap(True)
+        self.vazia.setStyleSheet("color:#4B3FA8; padding:30px;")
+        v.addWidget(self.vazia, 1)
+        self.info = QLabel()
+        self.info.setStyleSheet("color:#555;")
+        v.addWidget(self.info)
+        hb = QHBoxLayout()
+        self.b_remover = botao("🗑 " + t("bib_remover"))
+        self.b_remover.clicked.connect(self._remover)
+        self.b_add = botao("➕ " + t("adicionar"), "verde")
+        self.b_add.clicked.connect(lambda: self._add(self.lista.currentItem()))
+        hb.addWidget(self.b_remover)
+        hb.addStretch(1)
+        hb.addWidget(self.b_add)
+        v.addLayout(hb)
+        self._timer = QTimer(self)          # espera parar de digitar
+        self._timer.setSingleShot(True)
+        self._timer.setInterval(150)
+        self._timer.timeout.connect(self.atualizar)
+        self.ed.textChanged.connect(lambda _t: self._timer.start())
+        self.ed.returnPressed.connect(lambda: self.lista.count() == 1 and self._add(self.lista.item(0)))
+        self.cb_ordem.currentIndexChanged.connect(lambda _i: self.atualizar())
+        minis.pronta.connect(self._mini_chegou)
+        self.atualizar()
+
+    def atualizar(self) -> None:
+        cur = self.lista.currentItem()
+        atual = cur.data(Qt.UserRole)["video_id"] if cur else None
+        itens = self.bib.buscar(self.ed.text(), limite=1_000_000)
+        ordem = self.cb_ordem.currentData()
+        if ordem == "ordem_recentes":
+            itens.sort(key=lambda d: -(d.get("baixado_em") or 0))
+        elif ordem == "ordem_az":
+            itens.sort(key=lambda d: ytdlp.normalizar(d["titulo"]))
+        self.lista.clear()
+        for d in itens:
+            partes = [d.get("canal") or "", fmt_tempo(d["duracao"]) if d.get("duracao") else "",
+                      t("bib_vezes", n=d["vezes"]) if d.get("vezes") else ""]
+            it = QListWidgetItem(f"{d['titulo']}\n" + "  ·  ".join(x for x in partes if x))
+            it.setData(Qt.UserRole, d)
+            it.setToolTip(d["titulo"])
+            pm = self.minis.pedir(d["video_id"])
+            if pm:
+                it.setIcon(QIcon(pm))
+            self.lista.addItem(it)
+            if d["video_id"] == atual:
+                self.lista.setCurrentItem(it)
+        total = len(self.bib.itens)
+        self.vazia.setVisible(total == 0)
+        self.lista.setVisible(total > 0)
+        if self.ed.text().strip():
+            self.info.setText(t("bib_achadas", n=len(itens), total=total))
+        else:
+            self.info.setText(t("bib_info", n=total, tam=f"{self.bib.tamanho_bytes() / 1e9:.2f}"))
+        self._botoes()
+
+    def _botoes(self) -> None:
+        tem = self.lista.currentItem() is not None
+        self.b_add.setEnabled(tem)
+        self.b_remover.setEnabled(tem)
+
+    def _mini_chegou(self, vid: str, pm: QPixmap) -> None:
+        for i in range(self.lista.count()):
+            d = self.lista.item(i).data(Qt.UserRole)
+            if d and d["video_id"] == vid:
+                self.lista.item(i).setIcon(QIcon(pm))
+
+    def _add(self, it: QListWidgetItem | None) -> None:
+        d = it.data(Qt.UserRole) if it else None
+        if d:
+            self.adicionar.emit(d["video_id"], d["titulo"], d.get("canal") or "", int(d.get("duracao") or 0))
+
+    def _remover(self) -> None:
+        it = self.lista.currentItem()
+        d = it.data(Qt.UserRole) if it else None
+        if not d:
+            return
+        if d["video_id"] == self._tocando_agora():
+            QMessageBox.information(self, NOME, t("bib_tocando"))
+            return
+        if QMessageBox.question(self, NOME, t("bib_remover_ok", m=d["titulo"])) == QMessageBox.Yes:
+            self.bib.remover(d["video_id"])
+            self.atualizar()
+
+
 # ---------------------------------------------------------------- aba Histórico
 
 class AbaHistorico(QWidget):
+    cantar_de_novo = Signal(dict)
+
     def __init__(self, fila: Fila) -> None:
         super().__init__()
         self.fila = fila
         v = QVBoxLayout(self)
-        self.tab = QTableWidget(0, 3)
-        self.tab.setHorizontalHeaderLabels([t("hist_hora"), t("hist_quem"), t("hist_musica")])
+        dica = QLabel("💡 " + t("hist_dica"))
+        dica.setStyleSheet("color:#4B3FA8;")
+        v.addWidget(dica)
+        self.tab = QTableWidget(0, 4)
+        self.tab.setHorizontalHeaderLabels([t("hist_hora"), t("hist_quem"), t("hist_musica"), t("tom")])
         self.tab.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.tab.verticalHeader().setVisible(False)
         self.tab.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.tab.setAlternatingRowColors(True)
         self.tab.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tab.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tab.cellDoubleClicked.connect(lambda r, _c: self._de_novo(r))
         v.addWidget(self.tab, 1)
         h = QHBoxLayout()
+        self.b_de_novo = botao("🔁 " + t("cantar_de_novo"), "verde")
+        self.b_de_novo.setEnabled(False)
+        self.b_de_novo.clicked.connect(lambda: self._de_novo(self.tab.currentRow()))
+        self.tab.itemSelectionChanged.connect(
+            lambda: self.b_de_novo.setEnabled(bool(self.tab.selectedItems())))
+        h.addWidget(self.b_de_novo)
         b_exp = botao("💾 " + t("exportar"))
         b_exp.clicked.connect(self._exportar)
         b_limpar = botao("🗑 " + t("limpar_hist"))
@@ -481,9 +616,14 @@ class AbaHistorico(QWidget):
     def atualizar(self) -> None:
         self.tab.setRowCount(len(self.fila.historico))
         for r, h in enumerate(self.fila.historico):
-            for c, txt in enumerate((h["hora"], h["participante"], h["titulo"])):
+            for c, txt in enumerate((h["hora"], h["participante"], h["titulo"], fmt_tom(int(h.get("tom") or 0)))):
                 self.tab.setItem(r, c, QTableWidgetItem(txt))
+        self.tab.resizeColumnToContents(3)
         self.tab.scrollToBottom()
+
+    def _de_novo(self, linha: int) -> None:
+        if 0 <= linha < len(self.fila.historico) and self.fila.historico[linha].get("video_id"):
+            self.cantar_de_novo.emit(dict(self.fila.historico[linha]))
 
     def _exportar(self) -> None:
         nome, _ = QFileDialog.getSaveFileName(self, t("exportar"), str(Path.home() / "setlist-furarte.txt"),
@@ -654,12 +794,14 @@ class DialogoConfig(QDialog):
             self.janela.bib.mover_para(Path(d))
             config.set("pasta_biblioteca", d)
             self._info_bib()
+            self.janela.aba_bib.atualizar()
 
     def _limpar(self) -> None:
         tam = f"{self.janela.bib.tamanho_bytes() / 1e9:.2f} GB"
         if QMessageBox.question(self, NOME, t("limpar_bib_ok", tam=tam)) == QMessageBox.Yes:
             self.janela.bib.limpar()
             self._info_bib()
+            self.janela.aba_bib.atualizar()
 
     def _salvar(self) -> None:
         if self.cb_idioma.currentData() != config.get("idioma"):
@@ -772,7 +914,11 @@ class JanelaPrincipal(QMainWindow):
             self.aba_yt = AbaYouTube()
             self.aba_yt.adicionar.connect(self.pedir_adicionar)
             self.abas.addTab(self.aba_yt, "▶ " + t("tab_youtube"))
+        self.aba_bib = AbaBiblioteca(self.bib, self.minis, self._video_tocando)
+        self.aba_bib.adicionar.connect(self.pedir_adicionar)
+        self.abas.addTab(self.aba_bib, "💾 " + t("tab_biblioteca"))
         self.aba_hist = AbaHistorico(self.fila)
+        self.aba_hist.cantar_de_novo.connect(self._cantar_de_novo)
         self.abas.addTab(self.aba_hist, "📜 " + t("tab_historico"))
         self.abas.currentChanged.connect(self._aba_mudou)
         esq = QWidget()
@@ -899,14 +1045,25 @@ class JanelaPrincipal(QMainWindow):
     def _aba_mudou(self, i: int) -> None:
         if self.aba_yt is not None and self.abas.widget(i) is self.aba_yt:
             self.aba_yt.carregar()
+        elif self.abas.widget(i) is self.aba_bib:
+            self.aba_bib.atualizar()
 
     # ------------------------------------------------------------ fila
-    def pedir_adicionar(self, video_id: str, titulo: str, canal: str, duracao: int) -> None:
-        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo)
+    def pedir_adicionar(self, video_id: str, titulo: str, canal: str, duracao: int,
+                        nome: str = "", tom: int = 0) -> None:
+        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo, nome=nome, tom=tom)
         if dlg.exec() == QDialog.Accepted:
             v = dlg.valores()
             self.fila.adicionar(Item(video_id=video_id, titulo=v["titulo"] or titulo, participante=v["participante"],
                                      canal=canal, duracao=duracao, tom=v["tom"]))
+
+    def _cantar_de_novo(self, h: dict) -> None:
+        info = self.bib.itens.get(h["video_id"], {})
+        self.pedir_adicionar(h["video_id"], h["titulo"], info.get("canal") or "", int(info.get("duracao") or 0),
+                             nome=h.get("participante") or "", tom=int(h.get("tom") or 0))
+
+    def _video_tocando(self) -> str | None:
+        return self.fila.atual.video_id if self.fila.atual else None
 
     def editar_item(self, item_id: str) -> None:
         it = self.fila.por_id(item_id)
@@ -963,6 +1120,8 @@ class JanelaPrincipal(QMainWindow):
             self.lb_tom.setText(fmt_tom(it.tom))
         if it and it.estado == "pronto":
             self.aba_busca.atualizar_marcas()
+            if self.abas.currentWidget() is self.aba_bib:
+                self.aba_bib.atualizar()
         prox = self.fila.proximo()
         if prox and prox.id == item_id and self.anunciado == item_id:
             self.lb_tom.setText(fmt_tom(prox.tom))

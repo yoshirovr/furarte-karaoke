@@ -72,7 +72,8 @@ class Biblioteca:
             alvo = normalizar(d["titulo"] + " " + d.get("canal", ""))
             if all(p in alvo for p in palavras):
                 out.append({"video_id": vid, "titulo": d["titulo"], "canal": d.get("canal", ""),
-                            "duracao": d.get("duracao", 0), "local": True, "vezes": d.get("vezes", 0)})
+                            "duracao": d.get("duracao", 0), "local": True, "vezes": d.get("vezes", 0),
+                            "baixado_em": d.get("baixado_em", 0)})
         out.sort(key=lambda x: -x["vezes"])
         return out[:limite]
 

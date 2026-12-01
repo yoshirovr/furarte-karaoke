@@ -20,7 +20,8 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
   - quando a fila está vazia, aparece um **céu animado da FurArte** com "Peça sua música!";
   - quando acaba uma música, aparece o **cartaz do próximo(a)**, com o nome e a música e um "ta-dá";
   - durante a música, aparecem uma faixa **"Cantando agora"** no começo, **"Próximo:"** no final e a pata no canto.
-- **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv).
+- Aba **Biblioteca** com todas as músicas já baixadas e barra de pesquisa (ordem: mais cantadas, mais recentes ou A–Z).
+- **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv). Dois cliques numa música do histórico colocam ela na fila de novo, e dá pra mudar antes quem canta, o nome e o tom.
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
 
@@ -65,7 +66,8 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
   - an **animated FurArte sky** with "Request your song!" while the queue is empty;
   - a big **"Up next" poster** with the name and song, plus a "ta-da", when a song ends;
   - a **"Now singing"** banner at the start of each song, **"Next:"** near the end and the paw watermark in the corner.
-- **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export.
+- A **Library** tab with every downloaded song and a search bar (sort by most sung, newest or A–Z).
+- **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export. Double-click a song in the history to queue it again, after adjusting the singer, title and key.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
 
