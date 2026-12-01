@@ -116,8 +116,13 @@ def aplicar(nov: Novidade, progresso: Callable[[float], None]) -> Callable[[], N
             'del "%~f0"\r\n', encoding="mbcs")
 
         def trocar() -> None:
-            subprocess.Popen(["cmd", "/c", str(bat)], creationflags=0x08000000 | 0x00000008,  # sem janela, separado
-                             close_fds=True)
+            # sem janela + separado; se o app estiver dentro de um "job" do Windows (alguns lançadores fazem
+            # isso), tenta sair dele, senão o bat morre junto quando o app fecha
+            base = 0x08000000 | 0x00000008
+            try:
+                subprocess.Popen(["cmd", "/c", str(bat)], creationflags=base | 0x01000000, close_fds=True)
+            except OSError:
+                subprocess.Popen(["cmd", "/c", str(bat)], creationflags=base, close_fds=True)
         return trocar
     if m == "appimage":
         atual = Path(os.environ["APPIMAGE"])
