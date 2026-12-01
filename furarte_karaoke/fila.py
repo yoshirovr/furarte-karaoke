@@ -14,6 +14,7 @@ from PySide6.QtCore import QObject, Signal
 
 from . import caminhos, ytdlp
 from .biblioteca import Biblioteca
+from .pessoas import Pessoas, chave
 
 TOM_MIN, TOM_MAX = -6, 6
 
@@ -48,6 +49,7 @@ class Fila(QObject):
     def __init__(self, biblioteca: Biblioteca) -> None:
         super().__init__()
         self.bib = biblioteca
+        self.pessoas = Pessoas()
         self.itens: list[Item] = []
         self.atual: Item | None = None
         self.historico: list[dict] = []
@@ -73,6 +75,7 @@ class Fila(QObject):
         except (OSError, ValueError):
             self.historico = []
         for it in self.itens:
+            it.participante = self.pessoas.cadastrar(it.participante) or it.participante
             self._garantir_download(it)
 
     def salvar(self) -> None:
@@ -101,19 +104,18 @@ class Fila(QObject):
         return sum(1 for i in self.itens if i.participante.strip().casefold() == p)
 
     def nomes_conhecidos(self) -> list[str]:
-        vistos: dict[str, str] = {}
-        for nome in [h["participante"] for h in reversed(self.historico)] + [i.participante for i in self.itens]:
-            vistos.setdefault(nome.strip().casefold(), nome.strip())
-        try:   # noites anteriores também
-            for arq in sorted(caminhos.pasta_historico().glob("*.json"), reverse=True)[:10]:
-                for h in json.loads(arq.read_text(encoding="utf-8")):
-                    vistos.setdefault(h["participante"].strip().casefold(), h["participante"].strip())
-        except (OSError, ValueError, KeyError):
-            pass
-        return sorted(vistos.values(), key=str.casefold)
+        """Pessoas cadastradas (mais recentes primeiro) + quem está na fila agora."""
+        nomes = [p["nome"] for p in self.pessoas.lista()]
+        vistos = {chave(n) for n in nomes}
+        for i in self.itens:
+            if chave(i.participante) not in vistos:
+                vistos.add(chave(i.participante))
+                nomes.append(i.participante)
+        return nomes
 
     # ------------------------------------------------------------ edição
     def adicionar(self, item: Item) -> None:
+        item.participante = self.pessoas.cadastrar(item.participante) or item.participante
         if self.bib.arquivo(item.video_id):
             item.estado, item.progresso = "pronto", 1.0
         self.itens.append(item)
@@ -151,11 +153,22 @@ class Fila(QObject):
                 v = max(TOM_MIN, min(TOM_MAX, int(v)))
             if k == "volume":
                 v = max(0, min(150, int(v)))
+            if k == "participante":
+                v = self.pessoas.cadastrar(v) or v
             setattr(it, k, v)
         if "titulo" in campos:
             self.bib.renomear(it.video_id, it.titulo)
         self.salvar()
         self.item_mudou.emit(item_id)
+
+    def renomear_pessoa(self, antigo: str, novo: str) -> None:
+        """Renomeia no cadastro e em quem já está na fila."""
+        novo = self.pessoas.renomear(antigo, novo)
+        for it in self.itens:
+            if chave(it.participante) == chave(antigo):
+                it.participante = novo
+        self.salvar()
+        self.mudou.emit()
 
     def tentar_de_novo(self, item_id: str) -> None:
         it = self.por_id(item_id)
@@ -176,6 +189,7 @@ class Fila(QObject):
         })
         self._salvar_hist()
         self.bib.tocou(self.atual.video_id)
+        self.pessoas.cantou(self.atual.participante, self.atual.titulo)
         self.salvar()
         self.mudou.emit()
         self.atual_mudou.emit()

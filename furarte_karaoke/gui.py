@@ -13,13 +13,14 @@ from PySide6.QtGui import (QAction, QColor, QDesktopServices, QIcon, QImage, QKe
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QDialog,
                                QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                               QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from . import NOME, SITE, VERSAO, arte, atualizacao, caminhos, config, ytdlp
 from .biblioteca import Biblioteca
 from .fila import TOM_MAX, TOM_MIN, Fila, Item
+from .pessoas import chave
 from .player import Tela2
 from .textos import t
 
@@ -174,6 +175,7 @@ class DialogoItem(QDialog):
         comp.setCaseSensitivity(Qt.CaseInsensitive)
         comp.setFilterMode(Qt.MatchContains)
         self.cb_nome.setCompleter(comp)
+        self.cb_nome.setMaxVisibleItems(15)
         self.cb_nome.lineEdit().setPlaceholderText(t("participante") + "…")
         form.addRow(t("participante") + ":", self.cb_nome)
         form.addRow(t("musica") + ":", self.ed_titulo)
@@ -215,6 +217,10 @@ class DialogoItem(QDialog):
         self.aviso.setWordWrap(True)
         self.aviso.hide()
         v.addWidget(self.aviso)
+        self.lb_novo = QLabel("✚ " + t("pessoa_nova"))
+        self.lb_novo.setStyleSheet("color:#2E7D32; font-weight:bold;")
+        self.lb_novo.hide()
+        v.addWidget(self.lb_novo)
         bb = QDialogButtonBox()
         self.ok = botao(t("adicionar") if not item else "OK", "verde")
         self.ok.setDefault(True)
@@ -233,6 +239,7 @@ class DialogoItem(QDialog):
         self.lb_tom.setText(fmt_tom(self.tom))
 
     def _ver_aviso(self, nome: str) -> None:
+        self.lb_novo.setVisible(bool(nome.strip()) and not self.fila.pessoas.existe(nome))
         n = self.fila.quantas_de(nome) if nome.strip() else 0
         if self.item and self.item.participante.strip().casefold() == nome.strip().casefold():
             n -= 1
@@ -251,7 +258,7 @@ class DialogoItem(QDialog):
         self.accept()
 
     def valores(self) -> dict:
-        d = {"participante": self.cb_nome.currentText().strip(), "titulo": self.ed_titulo.text().strip(),
+        d = {"participante": self.fila.pessoas.nome_oficial(self.cb_nome.currentText()), "titulo": self.ed_titulo.text().strip(),
              "tom": self.tom}
         if self.sl_vol is not None:
             d["volume"] = self.sl_vol.value()
@@ -571,6 +578,109 @@ class AbaBiblioteca(QWidget):
         if QMessageBox.question(self, NOME, t("bib_remover_ok", m=d["titulo"])) == QMessageBox.Yes:
             self.bib.remover(d["video_id"])
             self.atualizar()
+
+
+# ---------------------------------------------------------------- aba Pessoas
+
+class AbaPessoas(QWidget):
+    def __init__(self, fila: Fila) -> None:
+        super().__init__()
+        self.fila = fila
+        self.pessoas = fila.pessoas
+        v = QVBoxLayout(self)
+        h = QHBoxLayout()
+        self.ed = QLineEdit()
+        self.ed.setPlaceholderText("🔍 " + t("pessoas_buscar"))
+        self.ed.setClearButtonEnabled(True)
+        self.ed.textChanged.connect(lambda _t: self.atualizar())
+        h.addWidget(self.ed, 1)
+        b_novo = botao("✚ " + t("pessoa_cadastrar"), "verde")
+        b_novo.clicked.connect(self._cadastrar)
+        h.addWidget(b_novo)
+        v.addLayout(h)
+        self.tab = QTableWidget(0, 4)
+        self.tab.setHorizontalHeaderLabels([t("pessoa_nome"), t("pessoa_cantou"), t("pessoa_ultima_vez"),
+                                            t("pessoa_ultima_musica")])
+        self.tab.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        self.tab.verticalHeader().setVisible(False)
+        self.tab.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.tab.setAlternatingRowColors(True)
+        self.tab.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tab.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tab.cellDoubleClicked.connect(lambda *_: self._renomear())
+        self.tab.itemSelectionChanged.connect(self._botoes)
+        v.addWidget(self.tab, 1)
+        self.info = QLabel()
+        self.info.setStyleSheet("color:#555;")
+        v.addWidget(self.info)
+        hb = QHBoxLayout()
+        self.b_apagar = botao("🗑 " + t("bib_remover"))
+        self.b_apagar.clicked.connect(self._apagar)
+        self.b_renomear = botao("✏ " + t("pessoa_renomear"))
+        self.b_renomear.clicked.connect(self._renomear)
+        hb.addWidget(self.b_apagar)
+        hb.addStretch(1)
+        hb.addWidget(self.b_renomear)
+        v.addLayout(hb)
+        self.pessoas.mudou.connect(self.atualizar)
+        self.atualizar()
+
+    def _selecionada(self) -> str | None:
+        it = self.tab.item(self.tab.currentRow(), 0) if self.tab.selectedItems() else None
+        return it.text() if it else None
+
+    def atualizar(self) -> None:
+        sel = self._selecionada()
+        termo = chave(self.ed.text())
+        lista = [p for p in self.pessoas.lista() if termo in chave(p["nome"])]
+        self.tab.setRowCount(len(lista))
+        for r, p in enumerate(lista):
+            quando = time.strftime("%d/%m/%Y", time.localtime(p.get("ultima", 0))) if p.get("ultima") else ""
+            for c, txt in enumerate((p["nome"], str(p.get("vezes", 0)), quando, p.get("ultima_musica", ""))):
+                cel = QTableWidgetItem(txt)
+                if c == 1:
+                    cel.setTextAlignment(Qt.AlignCenter)
+                self.tab.setItem(r, c, cel)
+            if sel and chave(p["nome"]) == chave(sel):
+                self.tab.selectRow(r)
+        self.tab.resizeColumnsToContents()
+        self.tab.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
+        total = len(self.pessoas.todas)
+        self.info.setText(t("pessoas_info", n=total) if not termo else t("bib_achadas", n=len(lista), total=total))
+        self._botoes()
+
+    def _botoes(self) -> None:
+        tem = self._selecionada() is not None
+        self.b_apagar.setEnabled(tem)
+        self.b_renomear.setEnabled(tem)
+
+    def _cadastrar(self) -> None:
+        nome, ok = QInputDialog.getText(self, t("pessoa_cadastrar"), t("pessoa_nome") + ":",
+                                        text=self.ed.text().strip())
+        if ok and nome.strip():
+            if self.pessoas.existe(nome):
+                QMessageBox.information(self, NOME, t("pessoa_ja_existe", nome=self.pessoas.nome_oficial(nome)))
+                return
+            self.pessoas.cadastrar(nome)
+            self.ed.clear()
+
+    def _renomear(self) -> None:
+        antigo = self._selecionada()
+        if not antigo:
+            return
+        novo, ok = QInputDialog.getText(self, t("pessoa_renomear"), t("pessoa_nome") + ":", text=antigo)
+        if not ok or not novo.strip() or novo.strip() == antigo:
+            return
+        if self.pessoas.existe(novo) and chave(novo) != chave(antigo):
+            if QMessageBox.question(self, NOME, t("pessoa_juntar", a=antigo,
+                                                  b=self.pessoas.nome_oficial(novo))) != QMessageBox.Yes:
+                return
+        self.fila.renomear_pessoa(antigo, novo)
+
+    def _apagar(self) -> None:
+        nome = self._selecionada()
+        if nome and QMessageBox.question(self, NOME, t("pessoa_apagar_ok", nome=nome)) == QMessageBox.Yes:
+            self.pessoas.remover(nome)
 
 
 # ---------------------------------------------------------------- aba Histórico
@@ -917,6 +1027,8 @@ class JanelaPrincipal(QMainWindow):
         self.aba_bib = AbaBiblioteca(self.bib, self.minis, self._video_tocando)
         self.aba_bib.adicionar.connect(self.pedir_adicionar)
         self.abas.addTab(self.aba_bib, "💾 " + t("tab_biblioteca"))
+        self.aba_pessoas = AbaPessoas(self.fila)
+        self.abas.addTab(self.aba_pessoas, "👥 " + t("tab_pessoas"))
         self.aba_hist = AbaHistorico(self.fila)
         self.aba_hist.cantar_de_novo.connect(self._cantar_de_novo)
         self.abas.addTab(self.aba_hist, "📜 " + t("tab_historico"))
