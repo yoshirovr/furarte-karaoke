@@ -1,6 +1,7 @@
 """Ponto de entrada (também usado pelo PyInstaller): python rodar.py
 
 python rodar.py --teste-ia <video> <saida.m4a>   confere a remoção de voz sem abrir a janela (código 0 = deu certo)
+python rodar.py --teste-web <foto.png>           abre o YouTube no navegador embutido e um menu suspenso (código 0 = ok)
 """
 import sys
 
@@ -15,7 +16,50 @@ def _teste_ia(video: str, saida: str) -> int:
     return 0 if Path(saida).is_file() else 1
 
 
+def _teste_web(foto: str) -> int:
+    from furarte_karaoke import app as _app   # aplica as variáveis de ambiente do Linux antes do Qt
+    from PySide6.QtCore import Qt, QTimer, QUrl
+    from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+    from PySide6.QtWebEngineWidgets import QWebEngineView
+    from PySide6.QtWidgets import QApplication, QComboBox, QVBoxLayout, QWidget
+
+    _app._log()
+    QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
+    qa = QApplication(sys.argv)
+    w = QWidget()
+    lay = QVBoxLayout(w)
+    cb = QComboBox()
+    cb.addItems(["Luna", "Bjorn", "Peki"])
+    lay.addWidget(cb)
+    perfil = QWebEngineProfile("teste", w)
+    view = QWebEngineView()
+    view.setPage(QWebEnginePage(perfil, view))
+    lay.addWidget(view, 1)
+    w.resize(1200, 800)
+    w.show()
+    res = {"cod": 3}
+
+    def fim(cod: int) -> None:
+        res["cod"] = cod
+        w.grab().save(foto)
+        print("teste-web: código", cod, flush=True)
+        qa.quit()
+
+    def carregou(ok: bool) -> None:
+        print("teste-web: carregou", ok, view.url().toString(), flush=True)
+        cb.showPopup()
+        QTimer.singleShot(4000, lambda: fim(0 if ok else 1))
+
+    view.loadFinished.connect(carregou)
+    QTimer.singleShot(1500, lambda: view.setUrl(QUrl("https://www.youtube.com/")))
+    QTimer.singleShot(90000, lambda: fim(3))
+    qa.exec()
+    return res["cod"]
+
+
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == "--teste-web":
+        sys.exit(_teste_web(sys.argv[2]))
     if len(sys.argv) == 4 and sys.argv[1] == "--teste-ia":
         sys.exit(_teste_ia(sys.argv[2], sys.argv[3]))
     from furarte_karaoke.app import main

@@ -1,0 +1,63 @@
+# Abre o AppImage em Linux de verdade (Ubuntu, Fedora e Arch) e testa o navegador do YouTube + um menu suspenso.
+name: teste-linux
+on:
+  push:
+    branches: [teste-linux]
+  workflow_dispatch:
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: sudo apt-get update && sudo apt-get install -y libmpv2 libxcb-cursor0 file
+      - run: bash tools/empacotar/compilar_appimage.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: appimage, path: dist/FurArteKaraoke-x86_64.AppImage }
+
+  testar:
+    needs: appimage
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        sistema: [ubuntu, fedora, arch]
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: appimage }
+      - name: Extrair
+        run: chmod +x FurArteKaraoke-x86_64.AppImage && ./FurArteKaraoke-x86_64.AppImage --appimage-extract > /dev/null
+      - name: Script do teste
+        run: |
+          cat > teste.sh <<'SH'
+          set +e
+          export FURARTE_DATA="$PWD/dados" XDG_CURRENT_DESKTOP=GNOME
+          I=squashfs-root/usr/furarte-karaoke/_internal
+          echo "== bibliotecas faltando =="
+          for f in $I/libmpv.so.2 $I/PySide6/Qt/plugins/platforms/libqxcb.so $I/libQt6WebEngineCore.so.6; do
+            LD_LIBRARY_PATH=$I:$I/bin ldd "$f" | grep "not found"
+          done
+          echo "== teste =="
+          timeout 150 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-web "$PWD/foto.png" > saida.txt 2>&1
+          echo "SAIU COM $?" | tee -a saida.txt
+          tail -n 80 saida.txt
+          echo "== furarte.log =="; cat dados/*.log 2>/dev/null | tail -n 60
+          SH
+      - name: Rodar (ubuntu)
+        if: matrix.sistema == 'ubuntu'
+        run: sudo apt-get install -y xvfb libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 > /dev/null && bash teste.sh
+      - name: Rodar (fedora)
+        if: matrix.sistema == 'fedora'
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w fedora:latest bash -c "dnf install -y -q xorg-x11-server-Xvfb xorg-x11-xauth which mesa-dri-drivers mesa-libEGL mesa-libGL mesa-libgbm libX11-xcb libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig dejavu-sans-fonts alsa-lib glib2 dbus-libs libXcomposite libXdamage libXrandr libXtst libXv gtk3 > /dev/null && bash teste.sh"
+      - name: Rodar (arch)
+        if: matrix.sistema == 'arch'
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w archlinux:latest bash -c "pacman -Syu --noconfirm -q xorg-server-xvfb xorg-xauth which mesa libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig ttf-dejavu alsa-lib glib2 libxcomposite libxdamage libxrandr libxtst gtk3 > /dev/null && bash teste.sh"
+      - name: Resultado
+        run: grep -q "SAIU COM 0" saida.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "resultado-${{ matrix.sistema }}", path: "foto.png\nsaida.txt" }
