@@ -24,6 +24,10 @@ class Biblioteca:
         # some com o que foi apagado à mão
         for vid in [v for v, d in self.itens.items() if not (self.pasta / d.get("arquivo", "")).is_file()]:
             del self.itens[vid]
+        for d in self.itens.values():       # instrumental apagado à mão
+            if d.get("sem_voz") and not (self.pasta / d["sem_voz"]).is_file():
+                d.pop("sem_voz", None)
+                d.pop("ganho_sem_voz", None)
 
     def _salvar(self) -> None:
         tmp = self._arq.with_suffix(".tmp")
@@ -41,6 +45,38 @@ class Biblioteca:
     def ganho(self, video_id: str) -> float:
         return float(self.itens.get(video_id, {}).get("ganho_db", 0.0))
 
+    # ------------------------------------------------------------ versão sem voz (instrumental feito pela IA)
+    def arquivo_sem_voz(self, video_id: str) -> Path | None:
+        d = self.itens.get(video_id)
+        if d and d.get("sem_voz"):
+            p = self.pasta / d["sem_voz"]
+            if p.is_file():
+                return p
+        return None
+
+    def ganho_sem_voz(self, video_id: str) -> float:
+        return float(self.itens.get(video_id, {}).get("ganho_sem_voz", 0.0))
+
+    def destino_sem_voz(self, video_id: str) -> Path:
+        return self.pasta / f"{video_id}.semvoz.m4a"
+
+    def registrar_sem_voz(self, video_id: str, arquivo: Path, ganho_db: float) -> None:
+        with _lock:
+            if video_id in self.itens:
+                self.itens[video_id]["sem_voz"] = arquivo.name
+                self.itens[video_id]["ganho_sem_voz"] = round(ganho_db, 2)
+                self._salvar()
+
+    def usar_sem_voz(self, video_id: str) -> bool:
+        """A última escolha pra essa música (marca sozinho a caixinha "tirar a voz")."""
+        return bool(self.itens.get(video_id, {}).get("usar_sem_voz", False))
+
+    def lembrar_sem_voz(self, video_id: str, usar: bool) -> None:
+        with _lock:
+            if video_id in self.itens and bool(self.itens[video_id].get("usar_sem_voz")) != usar:
+                self.itens[video_id]["usar_sem_voz"] = usar
+                self._salvar()
+
     def registrar(self, video_id: str, arquivo: Path, titulo: str, canal: str, duracao: int,
                   ganho_db: float = 0.0) -> None:
         with _lock:
@@ -50,6 +86,9 @@ class Biblioteca:
                 "arquivo": arquivo.name, "baixado_em": antigo.get("baixado_em") or time.time(),
                 "vezes": antigo.get("vezes", 0),
             }
+            for k in ("sem_voz", "ganho_sem_voz", "usar_sem_voz", "ultima_vez"):
+                if k in antigo:
+                    self.itens[video_id][k] = antigo[k]
             self._salvar()
 
     def tocou(self, video_id: str) -> None:
@@ -73,16 +112,16 @@ class Biblioteca:
             if all(p in alvo for p in palavras):
                 out.append({"video_id": vid, "titulo": d["titulo"], "canal": d.get("canal", ""),
                             "duracao": d.get("duracao", 0), "local": True, "vezes": d.get("vezes", 0),
-                            "baixado_em": d.get("baixado_em", 0)})
+                            "baixado_em": d.get("baixado_em", 0), "sem_voz": bool(d.get("sem_voz"))})
         out.sort(key=lambda x: -x["vezes"])
         return out[:limite]
 
     def tamanho_bytes(self) -> int:
-        return sum(p.stat().st_size for p in self.pasta.glob("*.mp4"))
+        return sum(p.stat().st_size for e in ("*.mp4", "*.m4a") for p in self.pasta.glob(e))
 
     def limpar(self) -> None:
         with _lock:
-            for p in self.pasta.glob("*.mp4"):
+            for p in [*self.pasta.glob("*.mp4"), *self.pasta.glob("*.semvoz.m4a")]:
                 try:
                     p.unlink()
                 except OSError:
@@ -92,12 +131,12 @@ class Biblioteca:
 
     def remover(self, video_id: str) -> None:
         with _lock:
-            p = self.arquivo(video_id)
-            if p:
-                try:
-                    p.unlink()
-                except OSError:
-                    pass
+            for p in (self.arquivo(video_id), self.arquivo_sem_voz(video_id)):
+                if p:
+                    try:
+                        p.unlink()
+                    except OSError:
+                        pass
             self.itens.pop(video_id, None)
             self._salvar()
 
@@ -105,9 +144,10 @@ class Biblioteca:
         nova.mkdir(parents=True, exist_ok=True)
         with _lock:
             for d in self.itens.values():
-                src = self.pasta / d["arquivo"]
-                if src.is_file():
-                    shutil.move(str(src), str(nova / d["arquivo"]))
+                for nome in (d["arquivo"], d.get("sem_voz")):
+                    src = self.pasta / nome if nome else None
+                    if src and src.is_file():
+                        shutil.move(str(src), str(nova / nome))
             self.pasta = nova
             self._arq = nova / "indice.json"
             self._salvar()

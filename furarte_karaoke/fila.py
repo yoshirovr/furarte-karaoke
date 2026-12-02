@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from . import caminhos, ytdlp
+from . import caminhos, separacao, ytdlp
 from .biblioteca import Biblioteca
 from .pessoas import Pessoas, chave
 
@@ -28,8 +28,9 @@ class Item:
     duracao: int = 0
     tom: int = 0
     volume: int = 100
+    sem_voz: bool = False        # tocar a versão sem voz (a IA tira a voz depois de baixar)
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
-    estado: str = "baixando"     # baixando | pronto | erro
+    estado: str = "baixando"     # baixando | separando | pronto | erro
     progresso: float = 0.0
     erro: str = ""
     adicionado_em: float = field(default_factory=time.time)
@@ -56,6 +57,8 @@ class Fila(QObject):
         self._lock = threading.Lock()
         self._sem = threading.Semaphore(2)          # 2 downloads ao mesmo tempo
         self._cancelados: set[str] = set()
+        self._sep_lock = threading.Lock()           # a IA tira a voz de uma música por vez
+        self._separando: set[str] = set()           # video_ids na fila da IA
         self._arq = caminhos.pasta_dados() / "fila.json"
         self._arq_hist = caminhos.pasta_historico() / f"{datetime.now():%Y-%m-%d}.json"
         self._carregar()
@@ -96,8 +99,21 @@ class Fila(QObject):
             return self.atual
         return next((i for i in self.itens if i.id == item_id), None)
 
+    def esperando_voz(self, item: Item) -> bool:
+        """Pediu sem voz e a IA ainda não terminou: a vez passa pro próximo pronto."""
+        return item.sem_voz and not self.bib.arquivo_sem_voz(item.video_id)
+
     def proximo(self) -> Item | None:
-        return self.itens[0] if self.itens else None
+        return next((i for i in self.itens if not self.esperando_voz(i)), None)
+
+    def bloqueados(self) -> list[Item]:
+        """Quem está antes do próximo pronto, esperando a IA."""
+        out = []
+        for i in self.itens:
+            if not self.esperando_voz(i):
+                break
+            out.append(i)
+        return out
 
     def quantas_de(self, participante: str) -> int:
         p = participante.strip().casefold()
@@ -116,6 +132,7 @@ class Fila(QObject):
     # ------------------------------------------------------------ edição
     def adicionar(self, item: Item) -> None:
         item.participante = self.pessoas.cadastrar(item.participante) or item.participante
+        self.bib.lembrar_sem_voz(item.video_id, item.sem_voz)
         if self.bib.arquivo(item.video_id):
             item.estado, item.progresso = "pronto", 1.0
         self.itens.append(item)
@@ -158,8 +175,16 @@ class Fila(QObject):
             setattr(it, k, v)
         if "titulo" in campos:
             self.bib.renomear(it.video_id, it.titulo)
+        if "sem_voz" in campos:
+            self.bib.lembrar_sem_voz(it.video_id, it.sem_voz)
+            if it is not self.atual:
+                if it.estado in ("separando", "erro") and not self.esperando_voz(it)                         and self.bib.arquivo(it.video_id):
+                    it.estado, it.progresso, it.erro = "pronto", 1.0, ""   # desistiu: a IA para sozinha
+                elif it.estado == "pronto":
+                    self._marcar_pronto(it.video_id)                    # pediu agora: vai pra IA
         self.salvar()
         self.item_mudou.emit(item_id)
+        self.mudou.emit()
 
     def renomear_pessoa(self, antigo: str, novo: str) -> None:
         """Renomeia no cadastro e em quem já está na fila."""
@@ -176,16 +201,21 @@ class Fila(QObject):
             it.estado, it.erro, it.progresso = "baixando", "", 0.0
             self.item_mudou.emit(item_id)
             self._garantir_download(it)
+            self.mudou.emit()
 
     # ------------------------------------------------------------ vez de cantar
-    def tirar_proximo(self) -> Item | None:
-        """Tira o primeiro da fila e vira o atual (vai pro histórico)."""
-        if not self.itens:
+    def tirar_proximo(self, item_id: str | None = None) -> Item | None:
+        """Tira quem foi chamado (ou o próximo pronto) da fila e vira o atual (vai pro histórico)."""
+        it = next((i for i in self.itens if i.id == item_id), None) if item_id else None
+        it = it or self.proximo()
+        if not it:
             return None
-        self.atual = self.itens.pop(0)
+        self.itens.remove(it)
+        self.atual = it
         self.historico.append({
             "hora": datetime.now().strftime("%H:%M"), "participante": self.atual.participante,
             "titulo": self.atual.titulo, "video_id": self.atual.video_id, "tom": self.atual.tom,
+            "sem_voz": self.atual.sem_voz,
         })
         self._salvar_hist()
         self.bib.tocou(self.atual.video_id)
@@ -204,6 +234,9 @@ class Fila(QObject):
 
     def arquivo_de(self, item: Item) -> Path | None:
         return self.bib.arquivo(item.video_id)
+
+    def sem_voz_de(self, item: Item) -> Path | None:
+        return self.bib.arquivo_sem_voz(item.video_id)
 
     # ------------------------------------------------------------ histórico
     def exportar_historico(self, destino: Path) -> None:
@@ -228,9 +261,7 @@ class Fila(QObject):
     # ------------------------------------------------------------ downloads
     def _garantir_download(self, item: Item) -> None:
         if self.bib.arquivo(item.video_id):
-            if item.estado != "pronto":
-                item.estado, item.progresso = "pronto", 1.0
-                self.item_mudou.emit(item.id)
+            self._marcar_pronto(item.video_id)
             return
         item.estado, item.erro = "baixando", ""
         threading.Thread(target=self._baixar, args=(item,), daemon=True).start()
@@ -259,6 +290,8 @@ class Fila(QObject):
                                                for i in self._outros_com_video(item.video_id)))
                 ganho = ytdlp.medir_ganho(arq)
                 self.bib.registrar(item.video_id, arq, item.titulo, item.canal, item.duracao, ganho)
+                if any(i.sem_voz for i in self._outros_com_video(item.video_id)):
+                    self.bib.lembrar_sem_voz(item.video_id, True)
                 self._marcar_pronto(item.video_id)
             except ytdlp.Cancelado:
                 pass
@@ -268,7 +301,57 @@ class Fila(QObject):
                     self.item_mudou.emit(it.id)
 
     def _marcar_pronto(self, video_id: str) -> None:
+        """O vídeo está baixado: fica pronto quem não pediu sem voz (ou já tem); o resto vai pra IA."""
+        precisa_ia = False
         for it in self._outros_com_video(video_id):
-            it.estado, it.progresso = "pronto", 1.0
-            self.item_mudou.emit(it.id)
+            if it is not self.atual and self.esperando_voz(it):
+                precisa_ia = True
+                if it.estado != "separando":
+                    it.estado, it.progresso, it.erro = "separando", 0.0, ""
+                    self.item_mudou.emit(it.id)
+            elif it.estado != "pronto":
+                it.estado, it.progresso = "pronto", 1.0
+                self.item_mudou.emit(it.id)
+        if precisa_ia and video_id not in self._separando:
+            self._separando.add(video_id)
+            threading.Thread(target=self._separar, args=(video_id,), daemon=True).start()
         self.salvar()
+
+    def _querem_sem_voz(self, video_id: str) -> list[Item]:
+        return [i for i in self.itens if i.video_id == video_id and i.sem_voz]
+
+    def _separar(self, video_id: str) -> None:
+        try:
+            with self._sep_lock:
+                if not self._querem_sem_voz(video_id) or self.bib.arquivo_sem_voz(video_id):
+                    self._separando.discard(video_id)
+                    self._marcar_pronto(video_id)
+                    return
+                video = self.bib.arquivo(video_id)
+                if not video:
+                    raise RuntimeError("o vídeo não está mais na biblioteca")
+                if not separacao.disponivel():
+                    raise RuntimeError("a remoção de voz não veio nesta versão do app")
+
+                def prog(f: float) -> None:
+                    for it in self._querem_sem_voz(video_id):
+                        if it.estado == "separando":
+                            it.progresso = f
+                            self.item_mudou.emit(it.id)
+
+                destino = self.bib.destino_sem_voz(video_id)
+                separacao.separar_arquivo(video, destino, prog,
+                                          cancelado=lambda: not self._querem_sem_voz(video_id))
+                ganho = ytdlp.medir_ganho(destino)
+                self.bib.registrar_sem_voz(video_id, destino, ganho)
+                self._separando.discard(video_id)
+                self._marcar_pronto(video_id)
+                self.mudou.emit()          # o próximo da vez pode ter mudado
+        except separacao.Cancelado:
+            self._separando.discard(video_id)
+        except Exception as e:  # noqa: BLE001
+            self._separando.discard(video_id)
+            for it in self._querem_sem_voz(video_id):
+                it.estado, it.erro = "erro", ("IA: " + str(e))[:200]
+                self.item_mudou.emit(it.id)
+            self.mudou.emit()

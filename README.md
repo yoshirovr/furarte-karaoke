@@ -21,9 +21,10 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
   - quando acaba uma música, aparece o **cartaz do próximo(a)**, com o nome e a música e um "ta-dá";
   - durante a música, aparecem uma faixa **"Cantando agora"** no começo, **"Próximo:"** no final e a pata no canto.
 - **Cadastro de pessoas**: quem canta fica salvo entre as noites. Na hora de adicionar, é só escolher o nome no menu (ou digitar um novo, que já entra no cadastro). Na aba **Pessoas** dá pra procurar, renomear, juntar nomes repetidos e apagar.
+- **Tirar a voz com IA**: na hora de adicionar, marque "Tirar a voz (IA)" e o app faz a versão sem voz depois de baixar (modelo MDX-Net do Ultimate Vocal Remover, roda no próprio PC; na primeira vez baixa o modelo, ~64 MB). A original continua guardada e o botão **Voz guia** (V) liga a voz de volta ao vivo. Enquanto a IA trabalha, a pessoa continua no topo da fila e a vez passa pro próximo que está pronto.
 - Aba **Biblioteca** com todas as músicas já baixadas e barra de pesquisa (ordem: mais cantadas, mais recentes ou A–Z).
 - **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv). Dois cliques numa música do histórico colocam ela na fila de novo, e dá pra mudar antes quem canta, o nome e o tom.
-- **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · F12 = pânico.
+- **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
 
 ### Baixar
@@ -68,9 +69,10 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
   - a big **"Up next" poster** with the name and song, plus a "ta-da", when a song ends;
   - a **"Now singing"** banner at the start of each song, **"Next:"** near the end and the paw watermark in the corner.
 - **People list**: singers are remembered across nights. When adding a song, pick the name from the drop-down (or type a new one and it gets added). The **People** tab lets you search, rename, merge duplicates and delete.
+- **AI vocal removal**: when adding a song, tick "Remove vocals (AI)" and the app makes a no-vocals version after downloading it (Ultimate Vocal Remover's MDX-Net model, running on your own PC; the model, ~64 MB, downloads the first time). The original is kept, and the **Guide vocals** button (V) brings the voice back live. While the AI works, that singer stays at the top of the queue and the next ready singer goes first.
 - A **Library** tab with every downloaded song and a search bar (sort by most sung, newest or A–Z).
 - **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export. Double-click a song in the history to queue it again, after adjusting the singer, title and key.
-- **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · F12 = panic.
+- **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
 
 ### Download
@@ -86,4 +88,4 @@ python rodar.py
 
 ---
 
-GPL-3.0 · Made by [yoshirovr](https://yoshirovr.com) for FurArte. Uses [mpv](https://mpv.io), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org), [Qt for Python](https://www.qt.io/qt-for-python) and the [Russo One](https://fonts.google.com/specimen/Russo+One) font (OFL).
+GPL-3.0 · Made by [yoshirovr](https://yoshirovr.com) for FurArte. Uses [mpv](https://mpv.io), [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](https://ffmpeg.org), [Qt for Python](https://www.qt.io/qt-for-python), [ONNX Runtime](https://onnxruntime.ai), the UVR-MDX-NET-Inst_HQ_3 model from [Ultimate Vocal Remover](https://github.com/Anjok07/ultimatevocalremovergui) and the [Russo One](https://fonts.google.com/specimen/Russo+One) font (OFL).

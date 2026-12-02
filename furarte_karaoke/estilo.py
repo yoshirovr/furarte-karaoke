@@ -46,6 +46,11 @@ QPushButton[tipo="tom"] {
     border: 1px solid #6E2D64; border-radius: 6px;
 }
 QPushButton[tipo="tom"]:hover { border: 2px solid #F8B33A; padding: 1px 5px; }
+QPushButton[tipo="voz"]:checked {
+    color: white;
+    background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #F1A9E6, stop:0.2 #D777C8, stop:1 #A84E9A);
+    border: 2px solid #6E2D64;
+}
 
 /* ---------- abas ---------- */
 QTabWidget::pane { border: 1px solid #919B9C; background: #FCFCFE; top: -1px; }

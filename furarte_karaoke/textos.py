@@ -21,6 +21,16 @@ PT = {
     "panico_dica": "Corta na hora pra tela de espera (F12)",
     "tom": "Tom", "volume": "Volume", "previa": "Tela do karaokê",
     "estado_baixando": "baixando {p}%", "estado_pronto": "pronto", "estado_erro": "erro no download",
+    "estado_erro_ia": "erro ao tirar a voz", "estado_separando": "tirando a voz {p}%",
+    "estado_separando_dica": "A IA está tirando a voz dessa música. Enquanto isso, a vez passa pro próximo que está pronto.",
+    "voz": "Voz", "sem_voz_check": "Tirar a voz (IA)", "sem_voz_badge": "sem voz",
+    "sem_voz_primeira": "Na primeira vez o app baixa o modelo de IA (~{mb} MB). Depois de baixar a música, leva uns minutos pra tirar a voz.",
+    "sem_voz_demora": "Depois de baixar a música, leva uns minutos pra tirar a voz. A original continua guardada.",
+    "sem_voz_ja_tem": "Essa música já tem a versão sem voz.",
+    "sem_voz_indisponivel": "A remoção de voz não está disponível nesta versão do app.",
+    "voz_guia": "Voz guia", "voz_guia_dica": "Liga a voz original por cima da versão sem voz (V)",
+    "aviso_ia": "A IA ainda está tirando a voz da música de {nomes}. A vez passa pro próximo que está pronto.",
+    "esperando_ia_botao": "Esperando a IA…",
     "remover": "Remover", "editar": "Editar…", "subir": "Subir", "descer": "Descer", "tentar_de_novo": "Tentar de novo",
     "anunciando": "Anunciando: {nome}", "tocando_internet": "Tocando direto da internet (ainda não terminou de baixar)",
     # adicionar
@@ -69,7 +79,7 @@ PT = {
     "deps_linux": "Instale o mpv e o ffmpeg pelo gerenciador de pacotes. Ex.: sudo apt install libmpv2 ffmpeg",
     "erro": "Ops", "sobre": "Sobre",
     "sair_ok": "Fechar o FurArte Karaokê? A fila fica salva.",
-    "atalhos": "Atalhos: Espaço = começar/pausar · ↑↓ = tom · N = pular · F12 = pânico",
+    "atalhos": "Atalhos: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · F12 = pânico",
 }
 
 EN = {
@@ -88,6 +98,16 @@ EN = {
     "panico_dica": "Instantly cuts to the waiting screen (F12)",
     "tom": "Key", "volume": "Volume", "previa": "Karaoke screen",
     "estado_baixando": "downloading {p}%", "estado_pronto": "ready", "estado_erro": "download error",
+    "estado_erro_ia": "vocal removal error", "estado_separando": "removing vocals {p}%",
+    "estado_separando_dica": "The AI is removing the vocals from this song. Meanwhile, the next ready singer goes first.",
+    "voz": "Vocals", "sem_voz_check": "Remove vocals (AI)", "sem_voz_badge": "no vocals",
+    "sem_voz_primeira": "The first time, the app downloads the AI model (~{mb} MB). After the song downloads, removing the vocals takes a few minutes.",
+    "sem_voz_demora": "After the song downloads, removing the vocals takes a few minutes. The original is kept too.",
+    "sem_voz_ja_tem": "This song already has the no-vocals version.",
+    "sem_voz_indisponivel": "Vocal removal isn't available in this version of the app.",
+    "voz_guia": "Guide vocals", "voz_guia_dica": "Plays the original vocals over the no-vocals version (V)",
+    "aviso_ia": "The AI is still removing the vocals from {nomes}'s song. The next ready singer goes first.",
+    "esperando_ia_botao": "Waiting for the AI…",
     "remover": "Remove", "editar": "Edit…", "subir": "Move up", "descer": "Move down", "tentar_de_novo": "Try again",
     "anunciando": "Announcing: {nome}", "tocando_internet": "Playing straight from the internet (download not finished)",
     "add_titulo": "Add to queue", "participante": "Who's singing", "musica": "Song",
@@ -131,7 +151,7 @@ EN = {
     "deps_linux": "Install mpv and ffmpeg with your package manager, e.g. sudo apt install libmpv2 ffmpeg",
     "erro": "Oops", "sobre": "About",
     "sair_ok": "Close FurArte Karaokê? The queue stays saved.",
-    "atalhos": "Shortcuts: Space = start/pause · ↑↓ = key · N = skip · F12 = panic",
+    "atalhos": "Shortcuts: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · F12 = panic",
 }
 
 _idioma = "pt"

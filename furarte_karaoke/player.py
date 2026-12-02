@@ -73,6 +73,9 @@ class Tela2(QWidget):
         self.nome = self.musica = ""
         self.prox_nome = self.prox_musica = ""
         self.tom_atual = 0
+        self.tem_sem_voz = False       # a música atual tem a versão sem voz carregada junto
+        self.voz_guia = False          # tocando o áudio original (com a voz) por cima do instrumental
+        self._ganhos = (0.0, 0.0)      # (original, sem voz)
         self._tom_flash_ate = 0.0
         self._ovs: dict[int, tuple[ctypes.Array, float, tuple]] = {}   # id -> (buffer, alfa, chave)
         self._cache_img: dict[tuple, QImage] = {}
@@ -175,7 +178,8 @@ class Tela2(QWidget):
             pass
 
     # ------------------------------------------------------------ vídeo
-    def tocar(self, fonte: str, tom: int, volume: int, ganho_db: float, nome: str, musica: str) -> None:
+    def tocar(self, fonte: str, tom: int, volume: int, ganho_db: float, nome: str, musica: str,
+              sem_voz: str | None = None, ganho_sem_voz: float = 0.0) -> None:
         self.iniciar_mpv()
         assert self.mpv is not None
         self.nome, self.musica = nome, musica
@@ -183,7 +187,12 @@ class Tela2(QWidget):
         self.pos, self.dur = 0.0, 0.0
         self.mpv.af = f"@rb:rubberband=pitch-scale={_escala_tom(tom):.6f}"
         self.mpv.volume = volume
-        self.mpv["volume-gain"] = ganho_db
+        self.tem_sem_voz, self.voz_guia = bool(sem_voz), False
+        self._ganhos = (ganho_db, ganho_sem_voz)
+        # o instrumental entra como 2ª faixa de áudio do vídeo (o mpv já escolhe a faixa externa)
+        self.mpv["audio-files"] = [sem_voz] if sem_voz else []
+        self.mpv["aid"] = "auto"
+        self.mpv["volume-gain"] = ganho_sem_voz if sem_voz else ganho_db
         self.mpv.pause = False
         self._parando = False
         self.mpv.loadfile(fonte, "replace")
@@ -204,6 +213,22 @@ class Tela2(QWidget):
             except Exception:  # noqa: BLE001 - versão antiga do filtro: refaz a cadeia
                 self.mpv.af = f"@rb:rubberband=pitch-scale={_escala_tom(tom):.6f}"
             self._tom_flash_ate = time.monotonic() + 2.2
+
+    def set_voz_guia(self, ligar: bool) -> None:
+        """Troca ao vivo entre o instrumental (sem voz) e o áudio original (com a voz guia)."""
+        if not (self.mpv and self.tocando and self.tem_sem_voz):
+            return
+        try:
+            faixas = [f for f in self.mpv.track_list if f.get("type") == "audio"]
+            alvo = next((f["id"] for f in faixas if bool(f.get("external")) != ligar), None)
+            if alvo is None:
+                return
+            self.mpv["aid"] = alvo
+            self.mpv["volume-gain"] = self._ganhos[0] if ligar else self._ganhos[1]
+            self.voz_guia = ligar
+            self.estado_mudou.emit()
+        except Exception:  # noqa: BLE001
+            pass
 
     def set_volume(self, vol: int) -> None:
         if self.mpv:
@@ -229,6 +254,7 @@ class Tela2(QWidget):
             self._parando = True
             self.mpv.command("stop")
         self.tocando = self.pausado = self.panico = False
+        self.tem_sem_voz = self.voz_guia = False
         self._limpar_overlays()
         self.estado_mudou.emit()
 
@@ -254,6 +280,7 @@ class Tela2(QWidget):
             return
         if motivo in ("eof", "error") and self.tocando:
             self.tocando = self.pausado = False
+            self.tem_sem_voz = self.voz_guia = False
             self._limpar_overlays()
             self.estado_mudou.emit()
             self.terminou.emit()

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComb
                                QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import NOME, SITE, VERSAO, arte, atualizacao, caminhos, config, ytdlp
+from . import NOME, SITE, VERSAO, arte, atualizacao, caminhos, config, separacao, ytdlp
 from .biblioteca import Biblioteca
 from .fila import TOM_MAX, TOM_MIN, Fila, Item
 from .pessoas import chave
@@ -146,7 +146,7 @@ class Cabecalho(QWidget):
 
 class DialogoItem(QDialog):
     def __init__(self, parent, fila: Fila, minis: Miniaturas, video_id: str, titulo: str,
-                 item: Item | None = None, nome: str = "", tom: int = 0) -> None:
+                 item: Item | None = None, nome: str = "", tom: int = 0, sem_voz: bool | None = None) -> None:
         super().__init__(parent)
         self.fila = fila
         self.item = item
@@ -191,6 +191,34 @@ class DialogoItem(QDialog):
         linha_tom.addWidget(b_mais)
         linha_tom.addStretch(1)
         form.addRow(t("tom") + ":", linha_tom)
+        # tirar a voz com IA
+        self.ck_sem_voz = QCheckBox("🎤 " + t("sem_voz_check"))
+        self.ck_sem_voz.setStyleSheet("font-weight:bold; color:#8E3A80;")
+        if item:
+            marcado = item.sem_voz
+        elif sem_voz is not None:
+            marcado = sem_voz
+        else:
+            marcado = fila.bib.usar_sem_voz(video_id)
+        self.ck_sem_voz.setChecked(marcado)
+        self.lb_sem_voz = QLabel()
+        self.lb_sem_voz.setWordWrap(True)
+        self.lb_sem_voz.setStyleSheet("color:#555; font-size:8pt;")
+        if not separacao.disponivel():
+            self.ck_sem_voz.setChecked(False)
+            self.ck_sem_voz.setEnabled(False)
+            self.lb_sem_voz.setText(t("sem_voz_indisponivel"))
+        elif fila.bib.arquivo_sem_voz(video_id):
+            self.lb_sem_voz.setText("✔ " + t("sem_voz_ja_tem"))
+        elif not separacao.modelo_pronto():
+            self.lb_sem_voz.setText(t("sem_voz_primeira", mb=separacao.MODELO_MB))
+        else:
+            self.lb_sem_voz.setText(t("sem_voz_demora"))
+        cx = QVBoxLayout()
+        cx.setSpacing(1)
+        cx.addWidget(self.ck_sem_voz)
+        cx.addWidget(self.lb_sem_voz)
+        form.addRow(t("voz") + ":", cx)
         self.sl_vol = None
         if item:
             self.sl_vol = QSlider(Qt.Horizontal)
@@ -259,7 +287,7 @@ class DialogoItem(QDialog):
 
     def valores(self) -> dict:
         d = {"participante": self.fila.pessoas.nome_oficial(self.cb_nome.currentText()), "titulo": self.ed_titulo.text().strip(),
-             "tom": self.tom}
+             "tom": self.tom, "sem_voz": self.ck_sem_voz.isChecked()}
         if self.sl_vol is not None:
             d["volume"] = self.sl_vol.value()
         return d
@@ -532,7 +560,8 @@ class AbaBiblioteca(QWidget):
         self.lista.clear()
         for d in itens:
             partes = [d.get("canal") or "", fmt_tempo(d["duracao"]) if d.get("duracao") else "",
-                      t("bib_vezes", n=d["vezes"]) if d.get("vezes") else ""]
+                      t("bib_vezes", n=d["vezes"]) if d.get("vezes") else "",
+                      "🎤 " + t("sem_voz_badge") if d.get("sem_voz") else ""]
             it = QListWidgetItem(f"{d['titulo']}\n" + "  ·  ".join(x for x in partes if x))
             it.setData(Qt.UserRole, d)
             it.setToolTip(d["titulo"])
@@ -804,16 +833,23 @@ class LinhaFila(QWidget):
         self.lb_musica.setToolTip(item.titulo)
         self.lb_tom.setText(fmt_tom(item.tom))
         self.barra.setValue(int(item.progresso * 100))
-        self.barra.setVisible(item.estado == "baixando")
+        self.barra.setVisible(item.estado in ("baixando", "separando"))
         self.ac_retry.setVisible(item.estado == "erro")
+        self.estado.setToolTip("")
         if item.estado == "baixando":
             self.estado.setText(t("estado_baixando", p=int(item.progresso * 100)))
             self.estado.setStyleSheet("font-size:8pt; color:#555;")
+        elif item.estado == "separando":
+            self.estado.setText("🎤 " + t("estado_separando", p=int(item.progresso * 100)))
+            self.estado.setStyleSheet("font-size:8pt; color:#8E3A80; font-weight:bold;")
+            self.estado.setToolTip(t("estado_separando_dica"))
         elif item.estado == "pronto":
-            self.estado.setText("✔ " + t("estado_pronto"))
+            self.estado.setText("✔ " + t("estado_pronto") + ("  🎤" if item.sem_voz else ""))
             self.estado.setStyleSheet("font-size:8pt; color:#2E8B2E; font-weight:bold;")
+            if item.sem_voz:
+                self.estado.setToolTip(t("sem_voz_badge"))
         else:
-            self.estado.setText("⚠ " + t("estado_erro"))
+            self.estado.setText("⚠ " + t("estado_erro_ia" if item.erro.startswith("IA:") else "estado_erro"))
             self.estado.setStyleSheet("font-size:8pt; color:#B3261E; font-weight:bold;")
             self.estado.setToolTip(item.erro)
 
@@ -948,6 +984,7 @@ class JanelaPrincipal(QMainWindow):
         self.minis = Miniaturas()
         self.tela2 = Tela2()
         self.anunciado: str | None = None     # id do item cuja arte de "próximo" está na tela
+        self._pulados: set[str] = set()       # quem esperava a IA quando o próximo foi chamado
         self._linhas: dict[str, tuple[QListWidgetItem, LinhaFila]] = {}
         self._novidade_atual: atualizacao.Novidade | None = None
         self._montar()
@@ -1087,9 +1124,13 @@ class JanelaPrincipal(QMainWindow):
         self.b_pular.clicked.connect(self.pular)
         self.b_recomecar = botao("⟲ " + t("recomecar"))
         self.b_recomecar.clicked.connect(self.tela2.recomecar)
+        self.b_voz = botao("🗣 " + t("voz_guia"), "voz", t("voz_guia_dica"))
+        self.b_voz.setCheckable(True)
+        self.b_voz.clicked.connect(self.tela2.set_voz_guia)
         hc.addWidget(self.b_principal, 1)
         hc.addWidget(self.b_pular)
         hc.addWidget(self.b_recomecar)
+        hc.addWidget(self.b_voz)
         va.addLayout(hc)
         htom = QHBoxLayout()
         htom.addWidget(QLabel(f"<b>{t('tom')}</b>"))
@@ -1162,17 +1203,17 @@ class JanelaPrincipal(QMainWindow):
 
     # ------------------------------------------------------------ fila
     def pedir_adicionar(self, video_id: str, titulo: str, canal: str, duracao: int,
-                        nome: str = "", tom: int = 0) -> None:
-        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo, nome=nome, tom=tom)
+                        nome: str = "", tom: int = 0, sem_voz: bool | None = None) -> None:
+        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo, nome=nome, tom=tom, sem_voz=sem_voz)
         if dlg.exec() == QDialog.Accepted:
             v = dlg.valores()
             self.fila.adicionar(Item(video_id=video_id, titulo=v["titulo"] or titulo, participante=v["participante"],
-                                     canal=canal, duracao=duracao, tom=v["tom"]))
+                                     canal=canal, duracao=duracao, tom=v["tom"], sem_voz=v["sem_voz"]))
 
     def _cantar_de_novo(self, h: dict) -> None:
         info = self.bib.itens.get(h["video_id"], {})
         self.pedir_adicionar(h["video_id"], h["titulo"], info.get("canal") or "", int(info.get("duracao") or 0),
-                             nome=h.get("participante") or "", tom=int(h.get("tom") or 0))
+                             nome=h.get("participante") or "", tom=int(h.get("tom") or 0), sem_voz=h.get("sem_voz"))
 
     def _video_tocando(self) -> str | None:
         return self.fila.atual.video_id if self.fila.atual else None
@@ -1218,6 +1259,8 @@ class JanelaPrincipal(QMainWindow):
             if not prox:
                 self.anunciado = None
                 self.tela2.mostrar_espera()
+            elif prox.id in self._pulados and self._anunciado_valido():
+                pass        # já chamou o próximo pronto: quem esperava a IA canta depois dele
             elif prox.id != self.anunciado or self.tela2.arte.nome != prox.participante \
                     or self.tela2.arte.musica != prox.titulo:
                 self.anunciado = prox.id
@@ -1234,7 +1277,7 @@ class JanelaPrincipal(QMainWindow):
             self.aba_busca.atualizar_marcas()
             if self.abas.currentWidget() is self.aba_bib:
                 self.aba_bib.atualizar()
-        prox = self.fila.proximo()
+        prox = self._item_anunciado()
         if prox and prox.id == item_id and self.anunciado == item_id:
             self.lb_tom.setText(fmt_tom(prox.tom))
             if (self.tela2.arte.nome, self.tela2.arte.musica) != (prox.participante, prox.titulo):
@@ -1267,8 +1310,18 @@ class JanelaPrincipal(QMainWindow):
         elif e == "panico":
             self.panico(False)
 
+    def _anunciado_valido(self) -> bool:
+        it = next((i for i in self.fila.itens if i.id == self.anunciado), None)
+        return it is not None and not self.fila.esperando_voz(it)
+
+    def _item_anunciado(self) -> Item | None:
+        if self._anunciado_valido():
+            return self.fila.por_id(self.anunciado)
+        return self.fila.proximo()
+
     def anunciar(self) -> None:
         prox = self.fila.proximo()
+        self._pulados = {i.id for i in self.fila.bloqueados()}
         if not prox:
             self.anunciado = None
             self.tela2.mostrar_espera()
@@ -1278,8 +1331,9 @@ class JanelaPrincipal(QMainWindow):
         self._atualizar_controles()
 
     def comecar(self) -> None:
-        it = self.fila.tirar_proximo()
+        it = self.fila.tirar_proximo(self.anunciado if self._anunciado_valido() else None)
         self.anunciado = None
+        self._pulados = set()
         if not it:
             self._atualizar_controles()
             return
@@ -1291,9 +1345,12 @@ class JanelaPrincipal(QMainWindow):
             fonte, ganho = ytdlp.url_video(it.video_id), 0.0
             self.lb_aviso.setText("⚠ " + t("tocando_internet"))
             self.lb_aviso.show()
+        sem_voz = self.fila.sem_voz_de(it) if (arq and it.sem_voz) else None
         prox = self.fila.proximo()
         self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
-        self.tela2.tocar(fonte, it.tom, it.volume, ganho, it.participante, it.titulo)
+        self.tela2.tocar(fonte, it.tom, it.volume, ganho, it.participante, it.titulo,
+                         sem_voz=str(sem_voz) if sem_voz else None, ganho_sem_voz=self.bib.ganho_sem_voz(it.video_id))
+        self.b_voz.setChecked(False)
         self.sl_vol.blockSignals(True)
         self.sl_vol.setValue(it.volume)
         self.sl_vol.blockSignals(False)
@@ -1311,7 +1368,7 @@ class JanelaPrincipal(QMainWindow):
             self.b_panico.setChecked(False)
             self._video_terminou()
         elif e == "anuncio":   # pula quem foi chamado: vai pro fim da fila
-            prox = self.fila.proximo()
+            prox = self._item_anunciado()
             if prox and len(self.fila.itens) > 1:
                 self.fila.mover(prox.id, len(self.fila.itens))
                 self.anunciar()
@@ -1348,7 +1405,10 @@ class JanelaPrincipal(QMainWindow):
     def _atualizar_controles(self) -> None:
         e = self.estado()
         b = self.b_principal
-        if e == "espera":
+        if e == "espera" and self.fila.itens and not self.fila.proximo():
+            b.setText("⏳ " + t("esperando_ia_botao"))      # todo mundo da fila esperando a IA
+            b.setEnabled(False)
+        elif e == "espera":
             b.setText("📣 " + t("chamar"))
             b.setEnabled(bool(self.fila.itens))
         elif e == "anuncio":
@@ -1366,6 +1426,15 @@ class JanelaPrincipal(QMainWindow):
         tocando = e in ("tocando", "pausado", "panico")
         self.b_pular.setEnabled(tocando or (e == "anuncio" and len(self.fila.itens) > 1))
         self.b_recomecar.setEnabled(tocando)
+        self.b_voz.setEnabled(tocando and self.tela2.tem_sem_voz)
+        self.b_voz.setChecked(self.tela2.voz_guia)
+        if not tocando:
+            bloq = self.fila.bloqueados()
+            if bloq:
+                self.lb_aviso.setText("🎤 " + t("aviso_ia", nomes=", ".join(i.participante for i in bloq)))
+                self.lb_aviso.show()
+            else:
+                self.lb_aviso.hide()
         self.sl_t.setEnabled(tocando)
         self.sl_vol.setEnabled(self.fila.atual is not None)
         self.b_panico.setChecked(e == "panico")
@@ -1373,8 +1442,8 @@ class JanelaPrincipal(QMainWindow):
             self.lb_cantor.setText(self.fila.atual.participante)
             self.lb_musica.setText("♪ " + self.fila.atual.titulo)
             self.lb_tom.setText(fmt_tom(self.fila.atual.tom))
-        elif e == "anuncio" and self.fila.proximo():
-            p = self.fila.proximo()
+        elif e == "anuncio" and self._item_anunciado():
+            p = self._item_anunciado()
             self.lb_cantor.setText(t("anunciando", nome=p.participante))
             self.lb_musica.setText("♪ " + p.titulo)
             self.lb_tom.setText(fmt_tom(p.tom))
@@ -1385,8 +1454,13 @@ class JanelaPrincipal(QMainWindow):
             self.lb_t.setText("0:00")
             self.lb_d.setText("0:00")
             self.sl_t.setValue(0)
+        self._status()
+
+    def _status(self) -> None:
         baixando = sum(1 for i in self.fila.itens if i.estado == "baixando")
-        self.lb_status.setText(f"⬇ {baixando}" if baixando else "")
+        separando = sum(1 for i in self.fila.itens if i.estado == "separando")
+        partes = ([f"⬇ {baixando}"] if baixando else []) + ([f"🎤 {separando}"] if separando else [])
+        self.lb_status.setText("   ".join(partes))
 
     def _previa(self) -> None:
         if not self.isVisible():
@@ -1395,8 +1469,7 @@ class JanelaPrincipal(QMainWindow):
         if img is not None and not img.isNull():
             self.lb_previa.setPixmap(QPixmap.fromImage(img).scaled(
                 self.lb_previa.size(), Qt.KeepAspectRatio, Qt.SmoothTransformation))
-        baixando = sum(1 for i in self.fila.itens if i.estado == "baixando")
-        self.lb_status.setText(f"⬇ {baixando}" if baixando else "")
+        self._status()
 
     # ------------------------------------------------------------ atalhos
     def eventFilter(self, obj, ev) -> bool:
@@ -1425,6 +1498,10 @@ class JanelaPrincipal(QMainWindow):
             return True
         if k == Qt.Key_N:
             self.pular()
+            return True
+        if k == Qt.Key_V:
+            if self.b_voz.isEnabled():
+                self.tela2.set_voz_guia(not self.tela2.voz_guia)
             return True
         return False
 
