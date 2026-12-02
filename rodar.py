@@ -24,6 +24,10 @@ def _teste_web(foto: str) -> int:
     from PySide6.QtWidgets import QApplication, QComboBox, QVBoxLayout, QWidget
 
     _app._log()
+    _app._navegador_seguro()        # no Linux o navegador abre sem placa de vídeo (igual ao app)
+    import os
+    print("teste-web: flags", os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", ""), "| quick",
+          os.environ.get("QT_QUICK_BACKEND", "-"), flush=True)
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
     qa = QApplication(sys.argv)
     w = QWidget()
@@ -65,6 +69,7 @@ def _teste_web(foto: str) -> int:
     QTimer.singleShot(1500, lambda: view.setUrl(QUrl("https://www.youtube.com/")))
     QTimer.singleShot(90000, lambda: fim(3))
     qa.exec()
+    _app.fechou_direito()
     return _app.sair(res["cod"])
 
 

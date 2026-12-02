@@ -18,6 +18,21 @@ import mpv  # noqa: E402
 OV_MARCA, OV_CANTANDO, OV_PROXIMO, OV_TOM = 1, 2, 3, 4
 
 
+# tirar a voz sem IA: a voz quase sempre está no centro (igual nos 2 lados), então "esquerda − direita" some com
+# ela; os graves (baixo, bumbo) também ficam no centro, então voltam por fora do cancelamento.
+# Sai igual nos 2 lados (e não um lado invertido) pra não sumir tudo num som que junta os canais.
+_SEM_VOZ = ("aformat=channel_layouts=stereo,asplit[a][b];"
+            "[a]pan=stereo|c0=c0-c1|c1=c0-c1,highpass=f=120[s];[b]lowpass=f=120[g];"
+            "[s][g]amix=inputs=2:normalize=0")
+
+
+def cadeia_audio(tom: int, sem_voz: bool) -> str:
+    af = f"@rb:rubberband=pitch-scale={_escala_tom(tom):.6f}"
+    if sem_voz:   # %n% = texto com n bytes, pra vírgula e colchete do filtro não confundirem o mpv
+        af += f",@sv:lavfi=graph=%{len(_SEM_VOZ.encode())}%{_SEM_VOZ}"
+    return af
+
+
 def _escala_tom(tom: int) -> float:
     return 2 ** (tom / 12)
 
@@ -73,7 +88,8 @@ class Tela2(QWidget):
         self.nome = self.musica = ""
         self.prox_nome = self.prox_musica = ""
         self.tom_atual = 0
-        self.tem_sem_voz = False       # a música atual tem a versão sem voz carregada junto
+        self.tem_sem_voz = False       # a música atual está sem voz (versão da IA carregada junto, ou o filtro)
+        self.filtro_voz = False        # sem voz pelo filtro (sem IA)
         self.voz_guia = False          # tocando o áudio original (com a voz) por cima do instrumental
         self._ganhos = (0.0, 0.0)      # (original, sem voz)
         self._tom_flash_ate = 0.0
@@ -179,15 +195,16 @@ class Tela2(QWidget):
 
     # ------------------------------------------------------------ vídeo
     def tocar(self, fonte: str, tom: int, volume: int, ganho_db: float, nome: str, musica: str,
-              sem_voz: str | None = None, ganho_sem_voz: float = 0.0) -> None:
+              sem_voz: str | None = None, ganho_sem_voz: float = 0.0, filtro_voz: bool = False) -> None:
         self.iniciar_mpv()
         assert self.mpv is not None
         self.nome, self.musica = nome, musica
         self.tom_atual = tom
         self.pos, self.dur = 0.0, 0.0
-        self.mpv.af = f"@rb:rubberband=pitch-scale={_escala_tom(tom):.6f}"
+        self.filtro_voz = filtro_voz and not sem_voz
+        self.mpv.af = cadeia_audio(tom, self.filtro_voz)
         self.mpv.volume = volume
-        self.tem_sem_voz, self.voz_guia = bool(sem_voz), False
+        self.tem_sem_voz, self.voz_guia = bool(sem_voz) or self.filtro_voz, False
         self._ganhos = (ganho_db, ganho_sem_voz)
         # o instrumental entra como 2ª faixa de áudio do vídeo (o mpv já escolhe a faixa externa)
         self.mpv["audio-files"] = [sem_voz] if sem_voz else []
@@ -211,12 +228,20 @@ class Tela2(QWidget):
             try:
                 self.mpv.af_command("rb", "set-pitch", f"{_escala_tom(tom):.6f}")
             except Exception:  # noqa: BLE001 - versão antiga do filtro: refaz a cadeia
-                self.mpv.af = f"@rb:rubberband=pitch-scale={_escala_tom(tom):.6f}"
+                self.mpv.af = cadeia_audio(tom, self.filtro_voz and not self.voz_guia)
             self._tom_flash_ate = time.monotonic() + 2.2
 
     def set_voz_guia(self, ligar: bool) -> None:
         """Troca ao vivo entre o instrumental (sem voz) e o áudio original (com a voz guia)."""
         if not (self.mpv and self.tocando and self.tem_sem_voz):
+            return
+        if self.filtro_voz:   # sem IA: liga/desliga o filtro
+            try:
+                self.mpv.af = cadeia_audio(self.tom_atual, not ligar)
+                self.voz_guia = ligar
+                self.estado_mudou.emit()
+            except Exception:  # noqa: BLE001
+                pass
             return
         try:
             faixas = [f for f in self.mpv.track_list if f.get("type") == "audio"]
@@ -254,7 +279,7 @@ class Tela2(QWidget):
             self._parando = True
             self.mpv.command("stop")
         self.tocando = self.pausado = self.panico = False
-        self.tem_sem_voz = self.voz_guia = False
+        self.tem_sem_voz = self.voz_guia = self.filtro_voz = False
         self._limpar_overlays()
         self.estado_mudou.emit()
 
@@ -280,7 +305,7 @@ class Tela2(QWidget):
             return
         if motivo in ("eof", "error") and self.tocando:
             self.tocando = self.pausado = False
-            self.tem_sem_voz = self.voz_guia = False
+            self.tem_sem_voz = self.voz_guia = self.filtro_voz = False
             self._limpar_overlays()
             self.estado_mudou.emit()
             self.terminou.emit()
@@ -390,7 +415,8 @@ class Tela2(QWidget):
         p = QPainter(img)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         agora = time.monotonic()
-        arte.desenhar_cena(p, QRectF(img.rect()), a.modo, a.nome, a.musica, agora - a._t0, agora - a._entrou, a.ceu)
+        arte.desenhar_cena(p, QRectF(img.rect()), a.modo, a.nome, a.musica, agora - a._t0, agora - a._entrou, a.ceu,
+                           a.contagem)
         p.end()
         return img
 

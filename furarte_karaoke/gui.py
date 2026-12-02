@@ -146,12 +146,12 @@ class Cabecalho(QWidget):
 
 class DialogoItem(QDialog):
     def __init__(self, parent, fila: Fila, minis: Miniaturas, video_id: str, titulo: str,
-                 item: Item | None = None, nome: str = "", tom: int = 0, sem_voz: bool | None = None) -> None:
+                 item: Item | None = None, nome: str = "", tom: int = 0, modo_voz: str | None = None) -> None:
         super().__init__(parent)
         self.fila = fila
         self.item = item
         self.setWindowTitle(t("editar").rstrip("…") if item else t("add_titulo"))
-        self.setMinimumWidth(480)
+        self.setMinimumWidth(560)
         v = QVBoxLayout(self)
         topo = QHBoxLayout()
         self.mini = QLabel()
@@ -191,32 +191,32 @@ class DialogoItem(QDialog):
         linha_tom.addWidget(b_mais)
         linha_tom.addStretch(1)
         form.addRow(t("tom") + ":", linha_tom)
-        # tirar a voz com IA
-        self.ck_sem_voz = QCheckBox("🎤 " + t("sem_voz_check"))
-        self.ck_sem_voz.setStyleSheet("font-weight:bold; color:#8E3A80;")
+        # tirar a voz: com IA (arquivo separado, demora) ou com o filtro na hora (sem IA)
+        self.video_id = video_id
+        self.cb_voz = QComboBox()
+        self.cb_voz.addItem("🎵 " + t("voz_com"), "")
+        self.cb_voz.addItem("🎚 " + t("voz_filtro"), "filtro")
+        self.cb_voz.addItem("🎤 " + t("voz_ia"), "ia")
+        self.cb_voz.setStyleSheet("font-weight:bold; color:#8E3A80;")
         if item:
-            marcado = item.sem_voz
-        elif sem_voz is not None:
-            marcado = sem_voz
+            modo = "ia" if item.sem_voz else "filtro" if item.filtro_voz else ""
+        elif modo_voz is not None:
+            modo = modo_voz
         else:
-            marcado = fila.bib.usar_sem_voz(video_id)
-        self.ck_sem_voz.setChecked(marcado)
+            modo = "ia" if fila.bib.usar_sem_voz(video_id) else "filtro" if fila.bib.usar_filtro_voz(video_id) else ""
+        if not separacao.disponivel():
+            self.cb_voz.model().item(2).setEnabled(False)
+            if modo == "ia":
+                modo = ""
+        self.cb_voz.setCurrentIndex(max(0, self.cb_voz.findData(modo)))
         self.lb_sem_voz = QLabel()
         self.lb_sem_voz.setWordWrap(True)
         self.lb_sem_voz.setStyleSheet("color:#555; font-size:8pt;")
-        if not separacao.disponivel():
-            self.ck_sem_voz.setChecked(False)
-            self.ck_sem_voz.setEnabled(False)
-            self.lb_sem_voz.setText(t("sem_voz_indisponivel"))
-        elif fila.bib.arquivo_sem_voz(video_id):
-            self.lb_sem_voz.setText("✔ " + t("sem_voz_ja_tem"))
-        elif not separacao.modelo_pronto():
-            self.lb_sem_voz.setText(t("sem_voz_primeira", mb=separacao.MODELO_MB))
-        else:
-            self.lb_sem_voz.setText(t("sem_voz_demora"))
+        self.cb_voz.currentIndexChanged.connect(self._dica_voz)
+        self._dica_voz()
         cx = QVBoxLayout()
         cx.setSpacing(1)
-        cx.addWidget(self.ck_sem_voz)
+        cx.addWidget(self.cb_voz)
         cx.addWidget(self.lb_sem_voz)
         form.addRow(t("voz") + ":", cx)
         self.sl_vol = None
@@ -259,8 +259,43 @@ class DialogoItem(QDialog):
         v.addWidget(bb)
         self.cb_nome.editTextChanged.connect(self._ver_aviso)
         self._ver_aviso(self.cb_nome.currentText())
+        # Enter no nome já confirma (digitou o nome, Enter, pronto) — inclusive com a lista de sugestões aberta
+        self.cb_nome.lineEdit().installEventFilter(self)
+        comp.popup().installEventFilter(self)
         self.cb_nome.setFocus()
         self.cb_nome.lineEdit().selectAll()
+
+    def eventFilter(self, obj, ev) -> bool:
+        if ev.type() == QEvent.KeyPress and ev.key() in (Qt.Key_Return, Qt.Key_Enter)                 and not (ev.modifiers() & ~Qt.KeypadModifier):
+            pop = self.cb_nome.completer().popup()
+            if pop.isVisible():
+                idx = pop.currentIndex()
+                if idx.isValid():           # escolheu uma sugestão com as setas
+                    self.cb_nome.setEditText(idx.data())
+                pop.hide()
+            self._aceitar()
+            return True
+        return super().eventFilter(obj, ev)
+
+    def _dica_voz(self) -> None:
+        modo = self.cb_voz.currentData()
+        if modo == "filtro":
+            txt = t("voz_filtro_dica")
+        elif modo == "ia":
+            if self.fila.bib.arquivo_sem_voz(self.video_id):
+                txt = "✔ " + t("sem_voz_ja_tem")
+            elif not separacao.modelo_pronto():
+                txt = t("sem_voz_primeira", mb=separacao.MODELO_MB)
+            else:
+                txt = t("sem_voz_demora")
+        elif not separacao.disponivel():
+            txt = t("sem_voz_indisponivel")
+        else:
+            txt = ""
+        self.lb_sem_voz.setText(txt)
+        self.lb_sem_voz.setVisible(bool(txt))
+        if self.isVisible():
+            QTimer.singleShot(0, self.adjustSize)   # a dica muda de tamanho: o diálogo acompanha
 
     def _mudar_tom(self, d: int) -> None:
         self.tom = max(TOM_MIN, min(TOM_MAX, self.tom + d))
@@ -287,7 +322,8 @@ class DialogoItem(QDialog):
 
     def valores(self) -> dict:
         d = {"participante": self.fila.pessoas.nome_oficial(self.cb_nome.currentText()), "titulo": self.ed_titulo.text().strip(),
-             "tom": self.tom, "sem_voz": self.ck_sem_voz.isChecked()}
+             "tom": self.tom, "sem_voz": self.cb_voz.currentData() == "ia",
+             "filtro_voz": self.cb_voz.currentData() == "filtro"}
         if self.sl_vol is not None:
             d["volume"] = self.sl_vol.value()
         return d
@@ -859,10 +895,10 @@ class LinhaFila(QWidget):
             self.estado.setStyleSheet("font-size:8pt; color:#8E3A80; font-weight:bold;")
             self.estado.setToolTip(t("estado_separando_dica"))
         elif item.estado == "pronto":
-            self.estado.setText("✔ " + t("estado_pronto") + ("  🎤" if item.sem_voz else ""))
+            self.estado.setText("✔ " + t("estado_pronto") + ("  🎤" if item.sem_voz else "  🎚" if item.filtro_voz else ""))
             self.estado.setStyleSheet("font-size:8pt; color:#2E8B2E; font-weight:bold;")
-            if item.sem_voz:
-                self.estado.setToolTip(t("sem_voz_badge"))
+            if item.sem_voz or item.filtro_voz:
+                self.estado.setToolTip(t("sem_voz_badge") + ("" if item.sem_voz else " (" + t("voz_filtro_curto") + ")"))
         else:
             self.estado.setText("⚠ " + t("estado_erro_ia" if item.erro.startswith("IA:") else "estado_erro"))
             self.estado.setStyleSheet("font-size:8pt; color:#B3261E; font-weight:bold;")
@@ -917,7 +953,10 @@ class DialogoConfig(QDialog):
         self.ck_marca.setChecked(bool(config.get("marca_dagua")))
         self.ck_upd = QCheckBox(t("verificar_updates"))
         self.ck_upd.setChecked(bool(config.get("verificar_updates")))
-        for c in (self.ck_tada, self.ck_marca, self.ck_upd):
+        self.ck_gpu = QCheckBox(t("sem_gpu"))
+        self.ck_gpu.setToolTip(t("sem_gpu_dica"))
+        self.ck_gpu.setChecked(bool(config.get("navegador_sem_gpu")))
+        for c in (self.ck_tada, self.ck_marca, self.ck_upd, self.ck_gpu):
             v.addWidget(c)
         # biblioteca
         gb = QFrame()
@@ -978,6 +1017,9 @@ class DialogoConfig(QDialog):
         config.set("som_tada", self.ck_tada.isChecked())
         config.set("marca_dagua", self.ck_marca.isChecked())
         config.set("verificar_updates", self.ck_upd.isChecked())
+        if self.ck_gpu.isChecked() != bool(config.get("navegador_sem_gpu")):
+            config.set("navegador_sem_gpu", self.ck_gpu.isChecked())
+            QMessageBox.information(self, NOME, t("sem_gpu_reiniciar"))
         if tela_antes != self.cb_tela.currentData():
             self.janela.tela2.posicionar()
         self.accept()
@@ -1147,6 +1189,25 @@ class JanelaPrincipal(QMainWindow):
         hc.addWidget(self.b_recomecar)
         hc.addWidget(self.b_voz)
         va.addLayout(hc)
+        # começar sozinho depois de chamar o próximo (opcional)
+        hauto = QHBoxLayout()
+        lb_auto = QLabel("⏱ <b>" + t("comecar_sozinho") + "</b>")
+        lb_auto.setToolTip(t("auto_dica"))
+        self.cb_auto = QComboBox()
+        self.cb_auto.setToolTip(t("auto_dica"))
+        self.cb_auto.addItem(t("auto_off"), 0)
+        for n in (5, 10, 15, 20, 30, 45, 60):
+            self.cb_auto.addItem(t("auto_seg", n=n), n)
+        self.cb_auto.setCurrentIndex(max(0, self.cb_auto.findData(int(config.get("comecar_sozinho") or 0))))
+        self.cb_auto.currentIndexChanged.connect(self._mudou_auto)
+        hauto.addWidget(lb_auto)
+        hauto.addWidget(self.cb_auto)
+        hauto.addStretch(1)
+        va.addLayout(hauto)
+        self._auto = QTimer(self)
+        self._auto.setInterval(1000)
+        self._auto.timeout.connect(self._tique_auto)
+        self._auto_resta = 0
         htom = QHBoxLayout()
         htom.addWidget(QLabel(f"<b>{t('tom')}</b>"))
         b_m = botao("♭ −", "tom", "↓")
@@ -1218,17 +1279,19 @@ class JanelaPrincipal(QMainWindow):
 
     # ------------------------------------------------------------ fila
     def pedir_adicionar(self, video_id: str, titulo: str, canal: str, duracao: int,
-                        nome: str = "", tom: int = 0, sem_voz: bool | None = None) -> None:
-        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo, nome=nome, tom=tom, sem_voz=sem_voz)
+                        nome: str = "", tom: int = 0, modo_voz: str | None = None) -> None:
+        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo, nome=nome, tom=tom, modo_voz=modo_voz)
         if dlg.exec() == QDialog.Accepted:
             v = dlg.valores()
             self.fila.adicionar(Item(video_id=video_id, titulo=v["titulo"] or titulo, participante=v["participante"],
-                                     canal=canal, duracao=duracao, tom=v["tom"], sem_voz=v["sem_voz"]))
+                                     canal=canal, duracao=duracao, tom=v["tom"], sem_voz=v["sem_voz"],
+                                     filtro_voz=v["filtro_voz"]))
 
     def _cantar_de_novo(self, h: dict) -> None:
         info = self.bib.itens.get(h["video_id"], {})
         self.pedir_adicionar(h["video_id"], h["titulo"], info.get("canal") or "", int(info.get("duracao") or 0),
-                             nome=h.get("participante") or "", tom=int(h.get("tom") or 0), sem_voz=h.get("sem_voz"))
+                             nome=h.get("participante") or "", tom=int(h.get("tom") or 0),
+                             modo_voz="ia" if h.get("sem_voz") else "filtro" if h.get("filtro_voz") else "")
 
     def _video_tocando(self) -> str | None:
         return self.fila.atual.video_id if self.fila.atual else None
@@ -1343,9 +1406,52 @@ class JanelaPrincipal(QMainWindow):
         else:
             self.anunciado = prox.id
             self.tela2.mostrar_proximo(prox.participante, prox.titulo)
+        self._iniciar_auto()
         self._atualizar_controles()
 
+    # ------------------------------------------------------------ começar sozinho
+    def _iniciar_auto(self) -> None:
+        seg = int(config.get("comecar_sozinho") or 0)
+        if seg > 0 and self.estado() == "anuncio":
+            self._auto_resta = seg
+            self._auto.start()
+        else:
+            self._parar_auto()
+        self._mostrar_contagem()
+
+    def _parar_auto(self) -> None:
+        self._auto.stop()
+        self._auto_resta = 0
+        self._mostrar_contagem()
+
+    def _mostrar_contagem(self) -> None:
+        n = self._auto_resta if self._auto.isActive() else 0
+        if self.tela2.arte.contagem != n:
+            self.tela2.arte.contagem = n
+            self.tela2.arte.update()
+        if self.estado() == "anuncio":
+            self.b_principal.setText("▶ " + (t("comecar_em", n=n) if n else t("comecar")))
+
+    def _tique_auto(self) -> None:
+        if self.estado() != "anuncio":     # alguém clicou Começar, apertou pânico etc.
+            self._parar_auto()
+            return
+        self._auto_resta -= 1
+        if self._auto_resta <= 0:
+            self._parar_auto()
+            self.comecar()
+        else:
+            self._mostrar_contagem()
+
+    def _mudou_auto(self, _i: int) -> None:
+        config.set("comecar_sozinho", int(self.cb_auto.currentData() or 0))
+        if self.estado() == "anuncio":
+            self._iniciar_auto()
+        else:
+            self._parar_auto()
+
     def comecar(self) -> None:
+        self._parar_auto()
         it = self.fila.tirar_proximo(self.anunciado if self._anunciado_valido() else None)
         self.anunciado = None
         self._pulados = set()
@@ -1361,10 +1467,13 @@ class JanelaPrincipal(QMainWindow):
             self.lb_aviso.setText("⚠ " + t("tocando_internet"))
             self.lb_aviso.show()
         sem_voz = self.fila.sem_voz_de(it) if (arq and it.sem_voz) else None
+        # sem IA, ou pediu a IA mas ela não ficou pronta (tocando da internet, erro): tira a voz com o filtro
+        filtro = it.filtro_voz or (it.sem_voz and not sem_voz)
         prox = self.fila.proximo()
         self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
         self.tela2.tocar(fonte, it.tom, it.volume, ganho, it.participante, it.titulo,
-                         sem_voz=str(sem_voz) if sem_voz else None, ganho_sem_voz=self.bib.ganho_sem_voz(it.video_id))
+                         sem_voz=str(sem_voz) if sem_voz else None, ganho_sem_voz=self.bib.ganho_sem_voz(it.video_id),
+                         filtro_voz=filtro)
         self.b_voz.setChecked(False)
         self.sl_vol.blockSignals(True)
         self.sl_vol.setValue(it.volume)
@@ -1390,6 +1499,8 @@ class JanelaPrincipal(QMainWindow):
 
     def panico(self, ligar: bool) -> None:
         self.b_panico.setChecked(ligar)
+        if ligar:
+            self._parar_auto()
         self.tela2.set_panico(ligar)
         if not ligar and not self.tela2.tocando:
             if self.anunciado:
@@ -1427,7 +1538,8 @@ class JanelaPrincipal(QMainWindow):
             b.setText("📣 " + t("chamar"))
             b.setEnabled(bool(self.fila.itens))
         elif e == "anuncio":
-            b.setText("▶ " + t("comecar"))
+            n = self._auto_resta if self._auto.isActive() else 0
+            b.setText("▶ " + (t("comecar_em", n=n) if n else t("comecar")))
             b.setEnabled(True)
         elif e == "tocando":
             b.setText("⏸ " + t("pausar"))

@@ -77,6 +77,15 @@ class Biblioteca:
                 self.itens[video_id]["usar_sem_voz"] = usar
                 self._salvar()
 
+    def usar_filtro_voz(self, video_id: str) -> bool:
+        return bool(self.itens.get(video_id, {}).get("usar_filtro_voz", False))
+
+    def lembrar_filtro_voz(self, video_id: str, usar: bool) -> None:
+        with _lock:
+            if video_id in self.itens and bool(self.itens[video_id].get("usar_filtro_voz")) != usar:
+                self.itens[video_id]["usar_filtro_voz"] = usar
+                self._salvar()
+
     def registrar(self, video_id: str, arquivo: Path, titulo: str, canal: str, duracao: int,
                   ganho_db: float = 0.0) -> None:
         with _lock:
@@ -86,7 +95,7 @@ class Biblioteca:
                 "arquivo": arquivo.name, "baixado_em": antigo.get("baixado_em") or time.time(),
                 "vezes": antigo.get("vezes", 0),
             }
-            for k in ("sem_voz", "ganho_sem_voz", "usar_sem_voz", "ultima_vez"):
+            for k in ("sem_voz", "ganho_sem_voz", "usar_sem_voz", "usar_filtro_voz", "ultima_vez"):
                 if k in antigo:
                     self.itens[video_id][k] = antigo[k]
             self._salvar()

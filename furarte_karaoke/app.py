@@ -26,8 +26,8 @@ if sys.platform.startswith("linux"):
         for _k in ("QT_QPA_PLATFORMTHEME", "QT_STYLE_OVERRIDE"):
             os.environ.pop(_k, None)
 
-from PySide6.QtCore import QLibraryInfo, Qt, QtMsgType, QTranslator, Signal, qInstallMessageHandler
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QLibraryInfo, Qt, QtMsgType, QTranslator, QUrl, Signal, qInstallMessageHandler
+from PySide6.QtGui import QDesktopServices, QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QProgressBar, QVBoxLayout
 
 from . import VERSAO, caminhos, config, dependencias, estilo
@@ -106,6 +106,7 @@ def _log() -> None:
 
 _crash = None
 _NAV_ABRINDO = "navegador_abrindo"
+_ABERTO = "app_aberto"        # existe enquanto o app está aberto: se sobrar, da última vez ele caiu
 
 
 def _travamentos(arq) -> None:
@@ -131,16 +132,51 @@ def _travamentos(arq) -> None:
     qInstallMessageHandler(msg_qt)
 
 
-def _navegador_seguro() -> None:
-    """Se o app caiu enquanto abria o navegador do YouTube, nas próximas vezes ele abre sem placa de vídeo."""
-    marca = caminhos.pasta_dados() / _NAV_ABRINDO
+def _navegador_seguro() -> str:
+    """Se o app caiu enquanto abria o navegador do YouTube, nas próximas vezes ele abre sem placa de vídeo.
+    Devolve "navegador" (caiu abrindo o YouTube), "caiu" (caiu em outra hora) ou ""."""
+    pasta = caminhos.pasta_dados()
+    log = logging.getLogger("furarte")
+    marca, aberto = pasta / _NAV_ABRINDO, pasta / _ABERTO
+    caiu = ""
     if marca.is_file():
-        logging.getLogger("furarte").warning("caiu abrindo o navegador da última vez: navegador sem placa de vídeo")
+        log.warning("caiu abrindo o navegador da última vez: navegador sem placa de vídeo")
         config.set("navegador_sem_gpu", True)
         marca.unlink(missing_ok=True)
-    if config.get("navegador_sem_gpu"):
+        caiu = "navegador"
+    elif aberto.is_file():
+        log.warning("o app não fechou direito da última vez")
+        caiu = "caiu"
+    try:
+        aberto.touch()
+    except OSError:
+        pass
+    if config.get("navegador_sem_gpu") or os.environ.get("FURARTE_NAVEGADOR_SEM_GPU") == "1":
+        log.info("navegador sem placa de vídeo")
         flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-gpu --disable-gpu-compositing").strip()
+        os.environ.setdefault("QT_QUICK_BACKEND", "software")   # a página do navegador é desenhada pelo Qt Quick
+    return caiu
+
+
+def fechou_direito() -> None:
+    try:
+        (caminhos.pasta_dados() / _ABERTO).unlink(missing_ok=True)
+    except OSError:
+        pass
+
+
+def _avisar_queda(caiu: str) -> None:
+    """Depois de uma queda: explica o que mudou e mostra onde estão os arquivos de registro pra mandar."""
+    pasta = caminhos.pasta_dados()
+    caixa = QMessageBox(QMessageBox.Warning, t("caiu_titulo"),
+                        t("caiu_navegador" if caiu == "navegador" else "caiu_texto") + "\n\n"
+                        + t("caiu_logs", pasta=str(pasta)))
+    b_pasta = caixa.addButton(t("caiu_abrir_pasta"), QMessageBox.ActionRole)
+    caixa.addButton(QMessageBox.Ok)
+    caixa.exec()
+    if caixa.clickedButton() is b_pasta:
+        QDesktopServices.openUrl(QUrl.fromLocalFile(str(pasta)))
 
 
 def sair(rc: int) -> int:
@@ -159,7 +195,7 @@ def sair(rc: int) -> int:
 
 def main() -> int:
     _log()
-    _navegador_seguro()
+    caiu = _navegador_seguro()
     definir_idioma(config.get("idioma") or "")
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)   # exigido pelo QtWebEngine
     app = QApplication(sys.argv)
@@ -186,7 +222,11 @@ def main() -> int:
         QMessageBox.critical(None, t("erro"), traceback.format_exc())
         return 1
     janela.show()
-    return sair(app.exec())
+    if caiu:
+        _avisar_queda(caiu)
+    rc = app.exec()
+    fechou_direito()
+    return sair(rc)
 
 
 if __name__ == "__main__":

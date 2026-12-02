@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import sys
 import threading
 from typing import Any
 
@@ -16,6 +17,10 @@ PADRAO: dict[str, Any] = {
     "volume_tada": 80,
     "segundos_cantando": 6,
     "segundos_proximo": 20,
+    "comecar_sozinho": 0,         # segundos depois de chamar o próximo pra música começar sozinha (0 = não)
+    # aba YouTube sem placa de vídeo: no Linux já vem ligado (driver de vídeo de cada distro derrubava o
+    # navegador); no Windows liga sozinho se o navegador derrubou o app
+    "navegador_sem_gpu": sys.platform.startswith("linux"),
     "marca_dagua": True,
     "navegador_mudo": True,
     "verificar_updates": True,

@@ -231,6 +231,7 @@ class ArteTela(QWidget):
         self.nome = ""
         self.musica = ""
         self.fila_txt: list[str] = []
+        self.contagem = 0             # "começa em N" no cartaz do próximo (0 = sem contagem)
         self._t0 = time.monotonic()
         self._entrou = time.monotonic()
         self._timer = QTimer(self)
@@ -257,12 +258,12 @@ class ArteTela(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
         desenhar_cena(p, QRectF(self.rect()), self.modo, self.nome, self.musica,
-                      time.monotonic() - self._t0, time.monotonic() - self._entrou, self.ceu)
+                      time.monotonic() - self._t0, time.monotonic() - self._entrou, self.ceu, self.contagem)
         p.end()
 
 
 def desenhar_cena(p: QPainter, r: QRectF, modo: str, nome: str, musica: str,
-                  tempo: float, desde: float, ceu: Ceu) -> None:
+                  tempo: float, desde: float, ceu: Ceu, contagem: int = 0) -> None:
     ceu.desenhar(p, r, tempo)
     W, H = r.width(), r.height()
     bob = math.sin(tempo * 1.6) * H * 0.012
@@ -281,10 +282,13 @@ def desenhar_cena(p: QPainter, r: QRectF, modo: str, nome: str, musica: str,
         if musica:
             texto_contorno(p, "♪ " + musica, QPointF(W / 2, H * 0.74), H * 0.06, W * 0.86)
         # faixa XP piscando devagar no rodapé
-        fr = QRectF(W * 0.3, H * 0.84, W * 0.4, H * 0.085)
+        txt = t("arte_microfone")
+        if contagem > 0:
+            txt += "   ·   " + t("arte_comeca_em", n=contagem)
+        fr = QRectF(W * (0.3 if contagem <= 0 else 0.2), H * 0.84, W * (0.4 if contagem <= 0 else 0.6), H * 0.085)
         brilho = 0.5 + 0.5 * math.sin(tempo * 3.2)
         caixa_xp(p, fr, fr.height() * 0.45, QColor("#2E9E3E").lighter(100 + int(18 * brilho)))
-        texto_contorno(p, t("arte_microfone"), fr.center(), fr.height() * 0.5, fr.width() * 0.9,
+        texto_contorno(p, txt, fr.center(), fr.height() * 0.5, fr.width() * 0.9,
                        contorno=QColor(10, 60, 20))
     else:
         desenhar_pata(p, QPointF(W / 2, H * 0.34 + bob), H * 0.38)

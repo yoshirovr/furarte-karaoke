@@ -29,6 +29,7 @@ class Item:
     tom: int = 0
     volume: int = 100
     sem_voz: bool = False        # tocar a versão sem voz (a IA tira a voz depois de baixar)
+    filtro_voz: bool = False     # tirar a voz sem IA: filtro na hora, cancela o que está no centro do som
     id: str = field(default_factory=lambda: uuid.uuid4().hex[:10])
     estado: str = "baixando"     # baixando | separando | pronto | erro
     progresso: float = 0.0
@@ -133,6 +134,7 @@ class Fila(QObject):
     def adicionar(self, item: Item) -> None:
         item.participante = self.pessoas.cadastrar(item.participante) or item.participante
         self.bib.lembrar_sem_voz(item.video_id, item.sem_voz)
+        self.bib.lembrar_filtro_voz(item.video_id, item.filtro_voz)
         if self.bib.arquivo(item.video_id):
             item.estado, item.progresso = "pronto", 1.0
         self.itens.append(item)
@@ -175,6 +177,8 @@ class Fila(QObject):
             setattr(it, k, v)
         if "titulo" in campos:
             self.bib.renomear(it.video_id, it.titulo)
+        if "filtro_voz" in campos:
+            self.bib.lembrar_filtro_voz(it.video_id, it.filtro_voz)
         if "sem_voz" in campos:
             self.bib.lembrar_sem_voz(it.video_id, it.sem_voz)
             if it is not self.atual:
@@ -215,7 +219,7 @@ class Fila(QObject):
         self.historico.append({
             "hora": datetime.now().strftime("%H:%M"), "participante": self.atual.participante,
             "titulo": self.atual.titulo, "video_id": self.atual.video_id, "tom": self.atual.tom,
-            "sem_voz": self.atual.sem_voz,
+            "sem_voz": self.atual.sem_voz, "filtro_voz": self.atual.filtro_voz,
         })
         self._salvar_hist()
         self.bib.tocou(self.atual.video_id)
@@ -292,6 +296,8 @@ class Fila(QObject):
                 self.bib.registrar(item.video_id, arq, item.titulo, item.canal, item.duracao, ganho)
                 if any(i.sem_voz for i in self._outros_com_video(item.video_id)):
                     self.bib.lembrar_sem_voz(item.video_id, True)
+                elif any(i.filtro_voz for i in self._outros_com_video(item.video_id)):
+                    self.bib.lembrar_filtro_voz(item.video_id, True)
                 self._marcar_pronto(item.video_id)
             except ytdlp.Cancelado:
                 pass
