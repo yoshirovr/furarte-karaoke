@@ -30,6 +30,11 @@ jobs:
         with: { python-version: "3.12" }
       - run: sudo apt-get update && sudo apt-get install -y libmpv2 libxcb-cursor0 file
       - run: bash tools/empacotar/compilar_appimage.sh
+      - name: Testar o AppImage (abre o YouTube no navegador embutido e carrega a libmpv)
+        run: |
+          sudo apt-get install -y xvfb libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 > /dev/null
+          cd dist && ./FurArteKaraoke-x86_64.AppImage --appimage-extract > /dev/null
+          FURARTE_DATA="$PWD/dados" timeout 150 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-web "$PWD/foto.png"
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: dist/FurArteKaraoke-x86_64.AppImage }
 
