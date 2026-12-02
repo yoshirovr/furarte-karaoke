@@ -11,7 +11,7 @@
 App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel do operador e na segunda tela (TV/projetor) passa o vídeo do karaokê.
 
 ### O que ele faz
-- **Busca** de karaokês do YouTube (com miniaturas) e aba com o **YouTube de verdade** pra navegar — escolheu o vídeo, clica em **Adicionar à fila** e digita o nome de quem vai cantar.
+- **Busca** de karaokês do YouTube (com miniaturas) e aba com o **YouTube de verdade** pra navegar — escolheu o vídeo, clica em **Adicionar à fila** e digita o nome de quem vai cantar (Enter já confirma).
 - **Fila** em ordem de chegada; dá pra **arrastar** pra reordenar. Avisa se a pessoa já tem música na fila.
 - Os vídeos são **baixados** em segundo plano (sem anúncio na hora de cantar) e ficam numa **biblioteca** — da próxima vez aparecem primeiro e tocam sem internet. Se a vez chegar antes de terminar de baixar, toca direto da internet.
 - **Tom** (♭/♯, de −6 a +6 semitons) por música, e dá pra mudar **ao vivo**, no meio da música.
@@ -19,9 +19,12 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - Na segunda tela:
   - quando a fila está vazia, aparece um **céu animado da FurArte** com "Peça sua música!";
   - quando acaba uma música, aparece o **cartaz do próximo(a)**, com o nome e a música e um "ta-dá";
+  - opcional: **Começar sozinho** depois de 5 a 60 s, com a contagem no cartaz e no botão (pra não precisar clicar);
   - durante a música, aparecem uma faixa **"Cantando agora"** no começo, **"Próximo:"** no final e a pata no canto.
 - **Cadastro de pessoas**: quem canta fica salvo entre as noites. Na hora de adicionar, é só escolher o nome no menu (ou digitar um novo, que já entra no cadastro). Na aba **Pessoas** dá pra procurar, renomear, juntar nomes repetidos e apagar.
-- **Tirar a voz com IA**: na hora de adicionar, marque "Tirar a voz (IA)" e o app faz a versão sem voz depois de baixar (modelo MDX-Net do Ultimate Vocal Remover, roda no próprio PC; na primeira vez baixa o modelo, ~64 MB). A original continua guardada e o botão **Voz guia** (V) liga a voz de volta ao vivo. Enquanto a IA trabalha, a pessoa continua no topo da fila e a vez passa pro próximo que está pronto.
+- **Tirar a voz**, escolhido na hora de adicionar:
+  - **rápido (sem IA)**: um filtro tira na hora o que está no centro do som, onde quase sempre fica a voz. Não precisa esperar nada; em algumas músicas a voz só fica mais baixa. O botão **Voz guia** (V) desliga o filtro ao vivo.
+  - **IA**: o app faz a versão sem voz depois de baixar (modelo MDX-Net do Ultimate Vocal Remover, roda no próprio PC; na primeira vez baixa o modelo, ~64 MB). A original continua guardada e o botão **Voz guia** (V) liga a voz de volta ao vivo. Enquanto a IA trabalha, a pessoa continua no topo da fila e a vez passa pro próximo que está pronto.
 - Aba **Biblioteca** com todas as músicas já baixadas e barra de pesquisa (ordem: mais cantadas, mais recentes ou A–Z).
 - **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv). Dois cliques numa música do histórico colocam ela na fila de novo, e dá pra mudar antes quem canta, o nome e o tom.
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · F12 = pânico.
@@ -30,7 +33,7 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 ### Baixar
 Pegue a versão mais nova em **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:
 - **Windows 10/11**: `FurArteKaraoke.exe`. É só abrir. Na primeira vez ele baixa o player (mpv), o ffmpeg, o yt-dlp e o deno (~200 MB).
-- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Rode `chmod +x FurArteKaraoke-x86_64.AppImage` e abra. Precisa de uma distro de 2024 pra frente (Ubuntu 24.04, Fedora 40…). No Wayland ele roda via XWayland. Se ele fechar sozinho, mande os arquivos `furarte.log` e `furarte-crash.log` de `~/.local/share/FurArteKaraoke/` junto com o problema.
+- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Rode `chmod +x FurArteKaraoke-x86_64.AppImage` e abra. Precisa de uma distro de 2024 pra frente (Ubuntu 24.04, Fedora 40…). No Wayland ele roda via XWayland. O navegador da aba YouTube abre sem placa de vídeo (mais estável; dá pra mudar em Configurações). Se ele fechar sozinho, mande os arquivos `furarte.log` e `furarte-crash.log` de `~/.local/share/FurArteKaraoke/` junto com o problema.
 
 > O Windows pode mostrar "O Windows protegeu o computador" porque o .exe não é assinado: clique em **Mais informações → Executar assim mesmo**.
 
@@ -59,7 +62,7 @@ No Linux, instale antes a libmpv: `sudo apt install libmpv2`.
 A karaoke app for **live events with two screens**: the operator panel stays on your monitor and the karaoke video plays on the second screen (TV or projector).
 
 ### Features
-- **Search** YouTube karaoke videos (with thumbnails), plus a tab with the **real YouTube** to browse. Pick a video, click **Add to queue** and type the singer's name.
+- **Search** YouTube karaoke videos (with thumbnails), plus a tab with the **real YouTube** to browse. Pick a video, click **Add to queue** and type the singer's name (Enter confirms).
 - **Queue** in arrival order, with **drag** to reorder. It warns you when someone already has a song in the queue.
 - Videos are **downloaded** in the background, so there are no ads while people sing. They stay in a **library**, show up first next time and play offline. If someone's turn comes before the download finishes, the video streams instead.
 - **Key change** per song (♭/♯, −6 to +6 semitones), which also works **live**, mid-song.
@@ -67,9 +70,12 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - On the second screen:
   - an **animated FurArte sky** with "Request your song!" while the queue is empty;
   - a big **"Up next" poster** with the name and song, plus a "ta-da", when a song ends;
+  - optional: **Start by itself** after 5 to 60 s, with a countdown on the poster and the button (no clicking needed);
   - a **"Now singing"** banner at the start of each song, **"Next:"** near the end and the paw watermark in the corner.
 - **People list**: singers are remembered across nights. When adding a song, pick the name from the drop-down (or type a new one and it gets added). The **People** tab lets you search, rename, merge duplicates and delete.
-- **AI vocal removal**: when adding a song, tick "Remove vocals (AI)" and the app makes a no-vocals version after downloading it (Ultimate Vocal Remover's MDX-Net model, running on your own PC; the model, ~64 MB, downloads the first time). The original is kept, and the **Guide vocals** button (V) brings the voice back live. While the AI works, that singer stays at the top of the queue and the next ready singer goes first.
+- **Vocal removal**, chosen when adding a song:
+  - **quick (no AI)**: a filter instantly removes whatever is in the center of the mix, where the vocals almost always are. No waiting; on some songs the vocals just get quieter. The **Guide vocals** button (V) turns the filter off live.
+  - **AI**: the app makes a no-vocals version after downloading it (Ultimate Vocal Remover's MDX-Net model, running on your own PC; the model, ~64 MB, downloads the first time). The original is kept, and the **Guide vocals** button (V) brings the voice back live. While the AI works, that singer stays at the top of the queue and the next ready singer goes first.
 - A **Library** tab with every downloaded song and a search bar (sort by most sung, newest or A–Z).
 - **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export. Double-click a song in the history to queue it again, after adjusting the singer, title and key.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · F12 = panic.
@@ -78,7 +84,7 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 ### Download
 Get the latest version from **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:
 - **Windows 10/11**: `FurArteKaraoke.exe`. On first run it downloads mpv, ffmpeg, yt-dlp and deno (~200 MB).
-- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Make it executable with `chmod +x` and run it. It needs a 2024+ distro (Ubuntu 24.04, Fedora 40…) and runs under XWayland on Wayland. If it closes by itself, send `furarte.log` and `furarte-crash.log` from `~/.local/share/FurArteKaraoke/` with the report.
+- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Make it executable with `chmod +x` and run it. It needs a 2024+ distro (Ubuntu 24.04, Fedora 40…) and runs under XWayland on Wayland. The YouTube tab's browser runs without the graphics card (more stable; you can change it in Settings). If it closes by itself, send `furarte.log` and `furarte-crash.log` from `~/.local/share/FurArteKaraoke/` with the report.
 
 ### Run from source
 ```
