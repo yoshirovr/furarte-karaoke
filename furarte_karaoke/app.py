@@ -116,7 +116,8 @@ def _travamentos(arq) -> None:
             arq.replace(arq.with_suffix(".log.old"))
         _crash = open(arq, "a", encoding="utf-8", buffering=1)
         _crash.write(f"\n===== v{VERSAO} {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n")
-        faulthandler.enable(file=_crash, all_threads=True)
+        if sys.platform != "win32":   # no Windows ele anota até exceção tratada (o LuaJIT do mpv usa várias)
+            faulthandler.enable(file=_crash, all_threads=True)
         if sys.platform.startswith("linux") and not os.isatty(2):
             os.dup2(_crash.fileno(), 2)    # mensagens do Chromium/Mesa/mpv vão pro mesmo arquivo
     except OSError:
@@ -140,6 +141,20 @@ def _navegador_seguro() -> None:
     if config.get("navegador_sem_gpu"):
         flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
         os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-gpu --disable-gpu-compositing").strip()
+
+
+def sair(rc: int) -> int:
+    """Linux: o Qt WebEngine às vezes dá segfault na faxina final do Python, depois que tudo já foi salvo e
+    fechado (visto no Fedora e no Arch). Então sai direto, sem a faxina."""
+    if sys.platform.startswith("linux"):
+        logging.shutdown()
+        for f in (sys.stdout, sys.stderr, _crash):
+            try:
+                f.flush()
+            except Exception:  # noqa: BLE001
+                pass
+        os._exit(rc)
+    return rc
 
 
 def main() -> int:
@@ -171,7 +186,7 @@ def main() -> int:
         QMessageBox.critical(None, t("erro"), traceback.format_exc())
         return 1
     janela.show()
-    return app.exec()
+    return sair(app.exec())
 
 
 if __name__ == "__main__":

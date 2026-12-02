@@ -65,7 +65,7 @@ def _teste_web(foto: str) -> int:
     QTimer.singleShot(1500, lambda: view.setUrl(QUrl("https://www.youtube.com/")))
     QTimer.singleShot(90000, lambda: fim(3))
     qa.exec()
-    return res["cod"]
+    return _app.sair(res["cod"])
 
 
 if __name__ == "__main__":
