@@ -9,6 +9,20 @@ python3 -m PyInstaller --noconfirm --clean tools/empacotar/FurArteKaraoke.spec
 APPDIR=build/AppDir
 rm -rf "$APPDIR"; mkdir -p "$APPDIR/usr"
 cp -a dist/furarte-karaoke "$APPDIR/usr/furarte-karaoke"
+# Bibliotecas que TÊM que vir do sistema de quem usa: driver de vídeo (Mesa/gbm e o libstdc++ que ele exige),
+# som, fontes, X11 e glib/GTK (o sistema carrega plugins dele que não casam com cópias velhas) e readline
+# (os scripts que o app abre, tipo xdg-open, rodam no bash do sistema e herdam estas bibliotecas).
+# Com as cópias do Ubuntu de build o app caía no Fedora/Arch/etc. ao abrir o navegador ou um menu.
+INT="$APPDIR/usr/furarte-karaoke/_internal"
+for lib in libstdc++.so.6 libgcc_s.so.1 libgbm.so.1 libdrm.so.2 libGL.so.1 libEGL.so.1 libGLX.so.0 \
+           libGLdispatch.so.0 libOpenGL.so.0 libglapi.so.0 libasound.so.2 libfontconfig.so.1 libfreetype.so.6 \
+           libexpat.so.1 libX11.so.6 libX11-xcb.so.1 libxcb.so.1 libz.so.1 \
+           libglib-2.0.so.0 libgobject-2.0.so.0 libgio-2.0.so.0 libgmodule-2.0.so.0 libgthread-2.0.so.0 \
+           libgtk-3.so.0 libgdk-3.so.0 libatk-1.0.so.0 libatk-bridge-2.0.so.0 libatspi.so.0 libreadline.so.8; do
+  rm -f "$INT/$lib" "$INT/bin/$lib"
+done
+# tema GTK do Qt: o app tem o visual próprio e esse plugin puxava o GTK inteiro
+rm -f "$INT/PySide6/Qt/plugins/platformthemes/libqgtk3.so"
 cp furarte_karaoke/recursos/icone.png "$APPDIR/furarte-karaoke.png"
 cat > "$APPDIR/furarte-karaoke.desktop" <<DESK
 [Desktop Entry]

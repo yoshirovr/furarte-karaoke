@@ -30,7 +30,7 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 ### Baixar
 Pegue a versão mais nova em **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:
 - **Windows 10/11**: `FurArteKaraoke.exe`. É só abrir. Na primeira vez ele baixa o player (mpv), o ffmpeg, o yt-dlp e o deno (~200 MB).
-- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Rode `chmod +x FurArteKaraoke-x86_64.AppImage` e abra. Precisa de uma distro de 2024 pra frente (Ubuntu 24.04, Fedora 40…). No Wayland ele roda via XWayland.
+- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Rode `chmod +x FurArteKaraoke-x86_64.AppImage` e abra. Precisa de uma distro de 2024 pra frente (Ubuntu 24.04, Fedora 40…). No Wayland ele roda via XWayland. Se ele fechar sozinho, mande os arquivos `furarte.log` e `furarte-crash.log` de `~/.local/share/FurArteKaraoke/` junto com o problema.
 
 > O Windows pode mostrar "O Windows protegeu o computador" porque o .exe não é assinado: clique em **Mais informações → Executar assim mesmo**.
 
@@ -78,7 +78,7 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 ### Download
 Get the latest version from **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:
 - **Windows 10/11**: `FurArteKaraoke.exe`. On first run it downloads mpv, ffmpeg, yt-dlp and deno (~200 MB).
-- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Make it executable with `chmod +x` and run it. It needs a 2024+ distro (Ubuntu 24.04, Fedora 40…) and runs under XWayland on Wayland.
+- **Linux**: `FurArteKaraoke-x86_64.AppImage`. Make it executable with `chmod +x` and run it. It needs a 2024+ distro (Ubuntu 24.04, Fedora 40…) and runs under XWayland on Wayland. If it closes by itself, send `furarte.log` and `furarte-crash.log` from `~/.local/share/FurArteKaraoke/` with the report.
 
 ### Run from source
 ```

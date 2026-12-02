@@ -468,6 +468,14 @@ class AbaYouTube(QWidget):
     def carregar(self) -> None:
         if not self._carregado:
             self._carregado = True
+            # se o app cair abrindo o navegador, na próxima ele abre sem placa de vídeo (app._navegador_seguro)
+            marca = caminhos.pasta_dados() / "navegador_abrindo"
+            try:
+                marca.touch()
+            except OSError:
+                pass
+            QTimer.singleShot(20000, lambda: marca.unlink(missing_ok=True))
+            QApplication.instance().aboutToQuit.connect(lambda: marca.unlink(missing_ok=True))
             self.view.setUrl(QUrl("https://www.youtube.com/"))
 
     def _som(self, ligado: bool) -> None:

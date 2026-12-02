@@ -1,17 +1,32 @@
 """Abre o FurArte Karaokê (python rodar.py  ou  python -m furarte_karaoke)."""
 from __future__ import annotations
 
+import faulthandler
 import logging
 import os
 import sys
 import threading
+import time
 import traceback
 
 if sys.platform.startswith("linux"):
     # o mpv desenha dentro da janela pelo id nativo, que só existe no X11 (Wayland roda via XWayland)
     os.environ.setdefault("QT_QPA_PLATFORM", "xcb")
+    if getattr(sys, "frozen", False):
+        # AppImage: o sandbox do Chromium (aba YouTube) precisa de "user namespaces", que o Ubuntu 24.04+ e outros
+        # bloqueiam; sem ele o navegador derrubava o app inteiro no primeiro clique na aba
+        os.environ.setdefault("QTWEBENGINE_DISABLE_SANDBOX", "1")
+        # plugins de tema do sistema (qt6ct, KDE, GTK) são de outra versão do Qt e derrubam o app
+        _meu = getattr(sys, "_MEIPASS", "")
+        _pp = [x for x in os.environ.get("QT_PLUGIN_PATH", "").split(os.pathsep) if x and _meu and x.startswith(_meu)]
+        if _pp:
+            os.environ["QT_PLUGIN_PATH"] = os.pathsep.join(_pp)
+        else:
+            os.environ.pop("QT_PLUGIN_PATH", None)
+        for _k in ("QT_QPA_PLATFORMTHEME", "QT_STYLE_OVERRIDE"):
+            os.environ.pop(_k, None)
 
-from PySide6.QtCore import QLibraryInfo, Qt, QTranslator, Signal
+from PySide6.QtCore import QLibraryInfo, Qt, QtMsgType, QTranslator, Signal, qInstallMessageHandler
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMessageBox, QProgressBar, QVBoxLayout
 
@@ -84,12 +99,52 @@ def _log() -> None:
         logging.getLogger("furarte").error("erro não tratado: %s", "".join(traceback.format_exception(tipo, valor, tb)))
         sys.__excepthook__(tipo, valor, tb)
     sys.excepthook = erro
+    _travamentos(arq.with_name("furarte-crash.log"))
     logging.getLogger("furarte").info("v%s · %s · python %s · %s", VERSAO, sys.platform, sys.version.split()[0],
                                       "exe" if getattr(sys, "frozen", False) else "fonte")
 
 
+_crash = None
+_NAV_ABRINDO = "navegador_abrindo"
+
+
+def _travamentos(arq) -> None:
+    """Quando o app cai de vez (erro do Qt/Chromium/driver), o Python não vê nada: grava o que der num arquivo."""
+    global _crash
+    try:
+        if arq.is_file() and arq.stat().st_size > 1_000_000:
+            arq.replace(arq.with_suffix(".log.old"))
+        _crash = open(arq, "a", encoding="utf-8", buffering=1)
+        _crash.write(f"\n===== v{VERSAO} {time.strftime('%Y-%m-%d %H:%M:%S')} =====\n")
+        faulthandler.enable(file=_crash, all_threads=True)
+        if sys.platform.startswith("linux") and not os.isatty(2):
+            os.dup2(_crash.fileno(), 2)    # mensagens do Chromium/Mesa/mpv vão pro mesmo arquivo
+    except OSError:
+        pass
+    log_qt = logging.getLogger("qt")
+
+    def msg_qt(tipo, ctx, texto):
+        if tipo in (QtMsgType.QtDebugMsg, QtMsgType.QtInfoMsg) or ctx.category == "js":   # js = console do YouTube
+            return
+        (log_qt.error if tipo in (QtMsgType.QtCriticalMsg, QtMsgType.QtFatalMsg) else log_qt.warning)(texto)
+    qInstallMessageHandler(msg_qt)
+
+
+def _navegador_seguro() -> None:
+    """Se o app caiu enquanto abria o navegador do YouTube, nas próximas vezes ele abre sem placa de vídeo."""
+    marca = caminhos.pasta_dados() / _NAV_ABRINDO
+    if marca.is_file():
+        logging.getLogger("furarte").warning("caiu abrindo o navegador da última vez: navegador sem placa de vídeo")
+        config.set("navegador_sem_gpu", True)
+        marca.unlink(missing_ok=True)
+    if config.get("navegador_sem_gpu"):
+        flags = os.environ.get("QTWEBENGINE_CHROMIUM_FLAGS", "")
+        os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = (flags + " --disable-gpu --disable-gpu-compositing").strip()
+
+
 def main() -> int:
     _log()
+    _navegador_seguro()
     definir_idioma(config.get("idioma") or "")
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)   # exigido pelo QtWebEngine
     app = QApplication(sys.argv)

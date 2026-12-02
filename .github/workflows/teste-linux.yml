@@ -23,10 +23,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sistema: [ubuntu, fedora, arch]
+        sistema: [ubuntu, ubuntu-v013, fedora, arch]
     steps:
       - uses: actions/download-artifact@v4
+        if: matrix.sistema != 'ubuntu-v013'
         with: { name: appimage }
+      - name: Baixar a v0.1.3 publicada (pra comparar)
+        if: matrix.sistema == 'ubuntu-v013'
+        run: curl -sL -o FurArteKaraoke-x86_64.AppImage https://github.com/yoshirovr/furarte-karaoke/releases/download/v0.1.3/FurArteKaraoke-x86_64.AppImage
       - name: Extrair
         run: chmod +x FurArteKaraoke-x86_64.AppImage && ./FurArteKaraoke-x86_64.AppImage --appimage-extract > /dev/null
       - name: Script do teste
@@ -37,7 +41,7 @@ jobs:
           I=squashfs-root/usr/furarte-karaoke/_internal
           echo "== bibliotecas faltando =="
           for f in $I/libmpv.so.2 $I/PySide6/Qt/plugins/platforms/libqxcb.so $I/libQt6WebEngineCore.so.6; do
-            LD_LIBRARY_PATH=$I:$I/bin ldd "$f" | grep "not found"
+            env LD_LIBRARY_PATH=$I:$I/bin /usr/bin/ldd "$f" 2>&1 | grep "not found"
           done
           echo "== teste =="
           timeout 150 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-web "$PWD/foto.png" > saida.txt 2>&1
@@ -45,9 +49,9 @@ jobs:
           tail -n 80 saida.txt
           echo "== furarte.log =="; cat dados/*.log 2>/dev/null | tail -n 60
           SH
-      - name: Rodar (ubuntu)
-        if: matrix.sistema == 'ubuntu'
-        run: sudo apt-get install -y xvfb libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 > /dev/null && bash teste.sh
+      - name: Rodar (ubuntu, sem root como num PC normal)
+        if: startsWith(matrix.sistema, 'ubuntu')
+        run: sudo apt-get install -y xvfb libegl1 libgl1 libgl1-mesa-dri libxkbcommon-x11-0 libxcb-icccm4 libxcb-keysyms1 > /dev/null && bash teste.sh
       - name: Rodar (fedora)
         if: matrix.sistema == 'fedora'
         run: |
