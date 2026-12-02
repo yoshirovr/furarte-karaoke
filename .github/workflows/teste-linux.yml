@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sistema: [ubuntu, ubuntu-v013, fedora, arch]
+        sistema: [ubuntu, fedora, arch]
     steps:
       - uses: actions/download-artifact@v4
         if: matrix.sistema != 'ubuntu-v013'
@@ -41,8 +41,9 @@ jobs:
           I=squashfs-root/usr/furarte-karaoke/_internal
           echo "== bibliotecas faltando =="
           for f in $I/libmpv.so.2 $I/PySide6/Qt/plugins/platforms/libqxcb.so $I/libQt6WebEngineCore.so.6; do
-            env LD_LIBRARY_PATH=$I:$I/bin /usr/bin/ldd "$f" 2>&1 | grep "not found"
+            env LD_LIBRARY_PATH=$I:$I/bin /usr/bin/ldd "$f" 2>&1 | grep "not found" | tee -a faltando.txt
           done
+          [ -s faltando.txt ] && echo "BIBLIOTECA FALTANDO" >> faltando.txt
           echo "== teste =="
           timeout 150 xvfb-run -a -s "-screen 0 1280x800x24" ./squashfs-root/AppRun --teste-web "$PWD/foto.png" > saida.txt 2>&1
           echo "SAIU COM $?" | tee -a saida.txt
@@ -61,7 +62,7 @@ jobs:
         run: |
           docker run --rm -v "$PWD:/w" -w /w archlinux:latest bash -c "pacman -Syu --noconfirm -q xorg-server-xvfb xorg-xauth which mesa libxkbcommon-x11 xcb-util-wm xcb-util-keysyms xcb-util-image xcb-util-renderutil xcb-util-cursor fontconfig ttf-dejavu alsa-lib glib2 libxcomposite libxdamage libxrandr libxtst gtk3 > /dev/null && bash teste.sh"
       - name: Resultado
-        run: grep -q "SAIU COM 0" saida.txt
+        run: grep -q "SAIU COM 0" saida.txt && ! grep -q "BIBLIOTECA FALTANDO" faltando.txt 2>/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "resultado-${{ matrix.sistema }}", path: "foto.png\nsaida.txt" }

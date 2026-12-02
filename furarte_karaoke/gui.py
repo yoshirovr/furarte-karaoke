@@ -464,6 +464,13 @@ class AbaYouTube(QWidget):
         self._som(self.b_som.isChecked())
         self.b_add.clicked.connect(self._adicionar)
         self._carregado = False
+        QApplication.instance().aboutToQuit.connect(self._fechar_navegador)
+
+    def _fechar_navegador(self) -> None:
+        """A página tem que sumir antes do perfil; na ordem do Qt o perfil ia antes e o app caía ao fechar (Linux)."""
+        import shiboken6
+        if shiboken6.isValid(self.view):
+            shiboken6.delete(self.view)    # leva a página junto
 
     def carregar(self) -> None:
         if not self._carregado:

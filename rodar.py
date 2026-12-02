@@ -40,9 +40,20 @@ def _teste_web(foto: str) -> int:
     res = {"cod": 3}
 
     def fim(cod: int) -> None:
+        import shiboken6
         res["cod"] = cod
         w.grab().save(foto)
-        print("teste-web: código", cod, flush=True)
+        try:
+            from furarte_karaoke import caminhos
+            caminhos.preparar_libmpv()
+            import mpv
+            mpv.MPV(vo="null", ao="null").terminate()
+            print("teste-web: libmpv ok", flush=True)
+        except Exception as e:  # noqa: BLE001
+            print("teste-web: libmpv FALHOU", repr(e), flush=True)
+            res["cod"] = 4
+        print("teste-web: código", res["cod"], flush=True)
+        shiboken6.delete(view)           # a página antes do perfil (igual ao app)
         qa.quit()
 
     def carregou(ok: bool) -> None:
