@@ -36,10 +36,13 @@ _SEM_VOZ = ("aformat=channel_layouts=stereo,asplit[a][b];"
             "[s][g]amix=inputs=2:normalize=0")
 
 
-def cadeia_audio(tom: int, sem_voz: bool) -> str:
+def cadeia_audio(tom: int, sem_voz: bool, ganho_db: float | None = None) -> str:
     af = f"@rb:rubberband=pitch-scale={_escala_tom(tom):.6f}"
     if sem_voz:   # %n% = texto com n bytes, pra vírgula e colchete do filtro não confundirem o mpv
         af += f",@sv:lavfi=graph=%{len(_SEM_VOZ.encode())}%{_SEM_VOZ}"
+    if ganho_db:  # mpv antigo (< 0.38, o do AppImage) não tem volume-gain: o ganho vai como filtro
+        g = f"volume={ganho_db:.2f}dB"
+        af += f",@vg:lavfi=graph=%{len(g.encode())}%{g}"
     return af
 
 
@@ -102,6 +105,9 @@ class Tela2(QWidget):
         self.filtro_voz = False        # sem voz pelo filtro (sem IA)
         self.voz_guia = False          # tocando o áudio original (com a voz) por cima do instrumental
         self._ganhos = (0.0, 0.0)      # (original, sem voz)
+        self._ganho_ok = True          # o mpv tem a opção volume-gain (0.38+)
+        self._ganho_af: float | None = None   # sem volume-gain: o ganho que está no filtro de áudio
+        self.atraso = 0.0              # sincronia: segundos que a música vai depois da imagem (letra)
         self._tom_flash_ate = 0.0
         self._ovs: dict[int, tuple[ctypes.Array, float, tuple]] = {}   # id -> (buffer, alfa, chave)
         self._cache_img: dict[tuple, QImage] = {}
@@ -275,21 +281,24 @@ class Tela2(QWidget):
 
     # ------------------------------------------------------------ vídeo
     def tocar(self, fonte: str, tom: int, volume: int, ganho_db: float, nome: str, musica: str,
-              sem_voz: str | None = None, ganho_sem_voz: float = 0.0, filtro_voz: bool = False) -> None:
+              sem_voz: str | None = None, ganho_sem_voz: float = 0.0, filtro_voz: bool = False,
+              atraso: float = 0.0) -> None:
         self.iniciar_mpv()
         assert self.mpv is not None
         self.nome, self.musica = nome, musica
         self.tom_atual = tom
         self.pos, self.dur = 0.0, 0.0
         self.filtro_voz = filtro_voz and not sem_voz
-        self.mpv.af = cadeia_audio(tom, self.filtro_voz)
         self.mpv.volume = volume
         self.tem_sem_voz, self.voz_guia = bool(sem_voz) or self.filtro_voz, False
         self._ganhos = (ganho_db, ganho_sem_voz)
+        self._ganho_af = None
+        self.mpv.af = self._cadeia()
         # o instrumental entra como 2ª faixa de áudio do vídeo (o mpv já escolhe a faixa externa)
         self.mpv["audio-files"] = [sem_voz] if sem_voz else []
         self.mpv["aid"] = "auto"
-        self.mpv["volume-gain"] = ganho_sem_voz if sem_voz else ganho_db
+        self._set_ganho(ganho_sem_voz if sem_voz else ganho_db)
+        self.set_atraso(atraso)
         self.mpv.pause = False
         self._parando = False
         if not self.painel_fixo:       # o painel automático entra de novo no começo desta música
@@ -301,6 +310,29 @@ class Tela2(QWidget):
         self.arte.pausar_animacao(True)
         self._limpar_overlays()
         self.estado_mudou.emit()
+
+    def _cadeia(self) -> str:
+        return cadeia_audio(self.tom_atual, self.filtro_voz and not self.voz_guia, self._ganho_af)
+
+    def _set_ganho(self, db: float) -> None:
+        if self._ganho_ok:
+            try:
+                self.mpv["volume-gain"] = db
+                return
+            except Exception as e:  # noqa: BLE001 - mpv < 0.38
+                self._ganho_ok = False
+                _log.warning("mpv sem volume-gain (%s): o ganho vai como filtro de áudio", e)
+        self._ganho_af = db or None
+        self.mpv.af = self._cadeia()
+
+    def set_atraso(self, seg: float) -> None:
+        """Sincronia da música com a letra: positivo = a música vai depois (a letra estava atrasada)."""
+        self.atraso = round(float(seg), 3)
+        if self.mpv:
+            try:
+                self.mpv["audio-delay"] = self.atraso
+            except Exception as e:  # noqa: BLE001
+                _log.warning("mpv não aceitou audio-delay %s: %s", self.atraso, e)
 
     def definir_fila(self, lista: list[tuple[str, str]], total: int) -> None:
         """Os próximos a cantar (na ordem) pro painel do lado do vídeo."""
@@ -342,7 +374,7 @@ class Tela2(QWidget):
             try:
                 self.mpv.af_command("rb", "set-pitch", f"{_escala_tom(tom):.6f}")
             except Exception:  # noqa: BLE001 - versão antiga do filtro: refaz a cadeia
-                self.mpv.af = cadeia_audio(tom, self.filtro_voz and not self.voz_guia)
+                self.mpv.af = self._cadeia()
             self._tom_flash_ate = time.monotonic() + 2.2
 
     def set_voz_guia(self, ligar: bool) -> None:
@@ -351,8 +383,8 @@ class Tela2(QWidget):
             return
         if self.filtro_voz:   # sem IA: liga/desliga o filtro
             try:
-                self.mpv.af = cadeia_audio(self.tom_atual, not ligar)
                 self.voz_guia = ligar
+                self.mpv.af = self._cadeia()
                 self.estado_mudou.emit()
             except Exception:  # noqa: BLE001
                 pass
@@ -363,7 +395,7 @@ class Tela2(QWidget):
             if alvo is None:
                 return
             self.mpv["aid"] = alvo
-            self.mpv["volume-gain"] = self._ganhos[0] if ligar else self._ganhos[1]
+            self._set_ganho(self._ganhos[0] if ligar else self._ganhos[1])
             self.voz_guia = ligar
             self.estado_mudou.emit()
         except Exception:  # noqa: BLE001

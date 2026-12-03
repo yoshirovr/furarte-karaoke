@@ -145,6 +145,7 @@ def p5():
 def p6():
     log("voz guia:", j.tela2.voz_guia, "| af:", [f["label"] for f in j.tela2.mpv.af])
     assert j.tela2.voz_guia and [f["label"] for f in j.tela2.mpv.af] == ["rb"]
+    j.b_trava.setChecked(True)     # libera o tom (trava desde a v0.1.8)
     j.mudar_tom_atual(+2)
     j.b_voz.click()
     return 800

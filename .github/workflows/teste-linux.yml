@@ -95,4 +95,4 @@ jobs:
         run: grep -q "^SAIU COM 0" saida.txt && grep -q "TOCAR SAIU COM 0" tocar.txt && ! grep -q "BIBLIOTECA FALTANDO" faltando.txt 2>/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "resultado-${{ matrix.sistema }}", path: "foto.png\nsaida.txt" }
+        with: { name: "resultado-${{ matrix.sistema }}", path: "foto.png\nsaida.txt\ntocando.png\ntocar.txt" }

@@ -8,16 +8,16 @@ import webbrowser
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QAction, QColor, QDesktopServices, QIcon, QImage, QKeySequence, QLinearGradient,
+from PySide6.QtGui import (QTextLayout, QTextOption, QAction, QColor, QDesktopServices, QIcon, QImage, QKeySequence, QLinearGradient,
                            QPainter, QPixmap)
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QCompleter, QDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDoubleSpinBox, QApplication, QCheckBox, QComboBox, QCompleter, QDialog,
                                QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
                                QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
                                QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import NOME, SITE, VERSAO, arte, atualizacao, caminhos, config, separacao, ytdlp
+from . import NOME, SITE, VERSAO, arte, atualizacao, caminhos, config, separacao, textos, ytdlp
 from .biblioteca import Biblioteca
 from .fila import TOM_MAX, TOM_MIN, Fila, Item
 from .pessoas import chave
@@ -39,6 +39,69 @@ def fmt_tempo(s: float) -> str:
 
 def fmt_tom(tom: int) -> str:
     return "♮ 0" if tom == 0 else (f"♯ +{tom}" if tom > 0 else f"♭ {tom}")
+
+
+def fmt_seg(seg: float) -> str:
+    """+0,15 s (vírgula em português)."""
+    txt = f"{seg:+.2f} s"
+    return txt.replace(".", ",") if textos.idioma() == "pt" else txt
+
+
+class RotuloLinhas(QLabel):
+    """Texto que nunca empurra a largura: quebra em até N linhas e termina com "…" (títulos longos na fila)."""
+
+    def __init__(self, max_linhas: int = 2, ao_mudar_linhas=None) -> None:
+        super().__init__()
+        self.max_linhas = max_linhas
+        self.ao_mudar_linhas = ao_mudar_linhas
+        self._texto = ""
+        self.linhas = 1
+        self.setTextFormat(Qt.PlainText)
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        self.setMinimumWidth(20)
+
+    def definir(self, texto: str) -> None:
+        self._texto = texto
+        self.setToolTip(texto)
+        self._refazer()
+
+    def resizeEvent(self, ev) -> None:
+        super().resizeEvent(ev)
+        self._refazer()
+
+    def _refazer(self) -> None:
+        txt, w = self._texto, max(20, self.contentsRect().width())
+        fm = self.fontMetrics()
+        if fm.horizontalAdvance(txt) <= w:
+            partes = [txt]
+        else:
+            lay = QTextLayout(txt, self.font())
+            op = QTextOption()
+            op.setWrapMode(QTextOption.WrapAtWordBoundaryOrAnywhere)
+            lay.setTextOption(op)
+            lay.beginLayout()
+            cortes = []
+            while len(cortes) < self.max_linhas:
+                ln = lay.createLine()
+                if not ln.isValid():
+                    break
+                ln.setLineWidth(w)
+                cortes.append(ln.textStart())
+            lay.endLayout()
+            u = txt.encode("utf-16-le")   # as posições do Qt são em unidades UTF-16 (emoji = 2)
+
+            def pedaco(a, b=None):
+                return u[2 * a:(2 * b if b is not None else None)].decode("utf-16-le", errors="ignore")
+
+            partes = [pedaco(cortes[i], cortes[i + 1]).rstrip() for i in range(len(cortes) - 1)]
+            partes.append(fm.elidedText(pedaco(cortes[-1]).strip(), Qt.ElideRight, w))
+        novo = "\n".join(partes)
+        if novo != self.text():
+            self.setText(novo)
+        if len(partes) != self.linhas:
+            self.linhas = len(partes)
+            if self.ao_mudar_linhas:
+                QTimer.singleShot(0, self.ao_mudar_linhas)
 
 
 def botao(texto: str, tipo: str = "", dica: str = "") -> QPushButton:
@@ -840,9 +903,10 @@ class LinhaFila(QWidget):
         num.setStyleSheet("font-size:15pt; font-weight:bold; color:#6B63C9; min-width:22px;")
         num.setAlignment(Qt.AlignCenter)
         g.addWidget(num, 0, 0, 2, 1)
-        self.lb_nome = QLabel()
+        self.ao_altura = None          # a janela ajusta a altura da linha quando o título quebra
+        self.lb_nome = RotuloLinhas(1)
         self.lb_nome.setStyleSheet("font-weight:bold; font-size:11pt; color:#D2642F; font-style:italic;")
-        self.lb_musica = QLabel()
+        self.lb_musica = RotuloLinhas(2, lambda: self.ao_altura and self.ao_altura())
         self.lb_musica.setStyleSheet("color:#10307A;")
         g.addWidget(self.lb_nome, 0, 1)
         g.addWidget(self.lb_musica, 1, 1)
@@ -853,23 +917,27 @@ class LinhaFila(QWidget):
         self.estado.setStyleSheet("font-size:8pt;")
         g.addWidget(self.barra, 0, 2)
         g.addWidget(self.estado, 1, 2)
-        b_m = botao("♭", "tom", "♭ −1")
-        b_p = botao("♯", "tom", "♯ +1")
-        self.lb_tom = QLabel()
+        # tom só mostra (muda clicando ou em ⋮ → Editar); os botões da linha são subir/descer
+        self.lb_tom = QToolButton()
+        self.lb_tom.setAutoRaise(True)
+        self.lb_tom.setCursor(Qt.PointingHandCursor)
+        self.lb_tom.setToolTip(t("fila_tom_dica"))
         self.lb_tom.setStyleSheet("color:#8E3A80; font-weight:bold; min-width:44px;")
-        self.lb_tom.setAlignment(Qt.AlignCenter)
-        b_m.clicked.connect(lambda: janela.mudar_tom_item(self.item_id, -1))
-        b_p.clicked.connect(lambda: janela.mudar_tom_item(self.item_id, +1))
-        g.addWidget(b_m, 0, 3, 2, 1)
-        g.addWidget(self.lb_tom, 0, 4, 2, 1)
-        g.addWidget(b_p, 0, 5, 2, 1)
+        self.lb_tom.clicked.connect(lambda: janela.editar_item(self.item_id))
+        b_sobe = botao("▲", "", t("subir"))
+        b_desce = botao("▼", "", t("descer"))
+        for b in (b_sobe, b_desce):
+            b.setFixedWidth(34)
+        b_sobe.clicked.connect(lambda: janela.fila.mover(self.item_id, -1))
+        b_desce.clicked.connect(lambda: janela.fila.mover(self.item_id, +1))
+        g.addWidget(self.lb_tom, 0, 3, 2, 1)
+        g.addWidget(b_sobe, 0, 4, 2, 1)
+        g.addWidget(b_desce, 0, 5, 2, 1)
         menu = QToolButton()
         menu.setText("⋮")
         menu.setPopupMode(QToolButton.InstantPopup)
         m = QMenu(menu)
         m.addAction(t("editar"), lambda: janela.editar_item(self.item_id))
-        m.addAction("▲ " + t("subir"), lambda: janela.fila.mover(self.item_id, -1))
-        m.addAction("▼ " + t("descer"), lambda: janela.fila.mover(self.item_id, +1))
         self.ac_retry = m.addAction("↻ " + t("tentar_de_novo"), lambda: janela.fila.tentar_de_novo(self.item_id))
         m.addSeparator()
         m.addAction("✖ " + t("remover"), lambda: janela.fila.remover(self.item_id))
@@ -878,10 +946,15 @@ class LinhaFila(QWidget):
         g.setColumnStretch(1, 1)
         self.atualizar(item)
 
+    def event(self, ev) -> bool:
+        # o tamanho pedido mudou (título quebrou, fonte do estilo chegou): a janela confere a altura do item
+        if ev.type() == QEvent.LayoutRequest and self.ao_altura:
+            QTimer.singleShot(0, self.ao_altura)
+        return super().event(ev)
+
     def atualizar(self, item: Item) -> None:
-        self.lb_nome.setText(item.participante)
-        self.lb_musica.setText("♪ " + item.titulo)
-        self.lb_musica.setToolTip(item.titulo)
+        self.lb_nome.definir(item.participante)
+        self.lb_musica.definir("♪ " + item.titulo)
         self.lb_tom.setText(fmt_tom(item.tom))
         self.barra.setValue(int(item.progresso * 100))
         self.barra.setVisible(item.estado in ("baixando", "separando"))
@@ -955,6 +1028,14 @@ class DialogoConfig(QDialog):
             self.cb_painel_qtd.addItem(str(n), n)
         self.cb_painel_qtd.setCurrentIndex(max(0, self.cb_painel_qtd.findData(int(config.get("painel_qtd")))))
         f.addRow(t("painel_qtd") + ":", self.cb_painel_qtd)
+        self.sp_atraso = QDoubleSpinBox()
+        self.sp_atraso.setRange(-3.0, 3.0)
+        self.sp_atraso.setSingleStep(0.05)
+        self.sp_atraso.setDecimals(2)
+        self.sp_atraso.setSuffix(" s")
+        self.sp_atraso.setValue(float(config.get("atraso_equip") or 0.0))
+        self.sp_atraso.setToolTip(t("atraso_equip_dica"))
+        f.addRow(t("atraso_equip") + ":", self.sp_atraso)
         v.addLayout(f)
         self.ck_tada = QCheckBox(t("som_tada"))
         self.ck_tada.setChecked(bool(config.get("som_tada")))
@@ -1032,6 +1113,11 @@ class DialogoConfig(QDialog):
         config.set("segundos_proximo", self.sp_prox.value())
         config.set("painel_inicio", self.sp_painel.value())
         config.set("painel_qtd", int(self.cb_painel_qtd.currentData()))
+        if abs(self.sp_atraso.value() - float(config.get("atraso_equip") or 0.0)) > 0.0001:
+            config.set("atraso_equip", round(self.sp_atraso.value(), 2))
+            if self.janela.fila.atual:
+                self.janela.tela2.set_atraso(self.janela._atraso_total())
+            self.janela._mostrar_atraso()
         config.set("som_tada", self.ck_tada.isChecked())
         config.set("marca_dagua", self.ck_marca.isChecked())
         config.set("verificar_updates", self.ck_upd.isChecked())
@@ -1244,12 +1330,20 @@ class JanelaPrincipal(QMainWindow):
         self._auto_resta = 0
         htom = QHBoxLayout()
         htom.addWidget(QLabel(f"<b>{t('tom')}</b>"))
-        b_m = botao("♭ −", "tom", "↓")
+        # trava do tom da música tocando (libera aqui; trava de novo sozinha a cada música)
+        self.b_trava = botao(t("tom_liberar"), "", t("tom_trava_dica"))
+        self.b_trava.setCheckable(True)
+        self.b_trava.toggled.connect(self._mudou_trava)
+        fm = self.b_trava.fontMetrics()      # cabe o texto maior dos dois (travado/liberado)
+        self.b_trava.setMinimumWidth(max(fm.horizontalAdvance(t("tom_liberar")),
+                                         fm.horizontalAdvance(t("tom_liberado"))) + 34)
+        self.b_tom_m = b_m = botao("♭ −", "tom", "↓")
         b_m.clicked.connect(lambda: self.mudar_tom_atual(-1))
         self.lb_tom = QLabel(fmt_tom(0))
         self.lb_tom.setObjectName("tom_valor")
-        b_p = botao("♯ +", "tom", "↑")
+        self.b_tom_p = b_p = botao("♯ +", "tom", "↑")
         b_p.clicked.connect(lambda: self.mudar_tom_atual(+1))
+        htom.addWidget(self.b_trava)
         htom.addWidget(b_m)
         htom.addWidget(self.lb_tom)
         htom.addWidget(b_p)
@@ -1261,6 +1355,27 @@ class JanelaPrincipal(QMainWindow):
         self.sl_vol.valueChanged.connect(self._volume_atual)
         htom.addWidget(self.sl_vol, 1)
         va.addLayout(htom)
+        # sincronia da música com a letra: equipamento (Configurações) + correção desta música (salva)
+        hsinc = QHBoxLayout()
+        hsinc.addWidget(QLabel(f"<b>{t('sincronia')}</b>"))
+        self.b_letra_atr = botao(t("letra_atrasada"), "", t("letra_atrasada_dica"))
+        self.b_letra_atr.clicked.connect(lambda: self.mudar_atraso(+0.05))
+        self.b_letra_adi = botao(t("letra_adiantada"), "", t("letra_adiantada_dica"))
+        self.b_letra_adi.clicked.connect(lambda: self.mudar_atraso(-0.05))
+        self.lb_atraso = QLabel(fmt_seg(0))
+        self.lb_atraso.setAlignment(Qt.AlignCenter)
+        self.lb_atraso.setStyleSheet("font-weight:bold; color:#10307A; min-width:70px;")
+        self.b_atraso_zero = botao("⟲", "", t("sincronia_zerar"))
+        self.b_atraso_zero.setFixedWidth(34)
+        self.b_atraso_zero.clicked.connect(lambda: self.mudar_atraso(None))
+        hsinc.addWidget(self.b_letra_atr)
+        hsinc.addWidget(self.lb_atraso)
+        hsinc.addWidget(self.b_letra_adi)
+        hsinc.addWidget(self.b_atraso_zero)
+        hsinc.addStretch(1)
+        va.addLayout(hsinc)
+        self._atraso_musica = 0.0          # correção da música tocando (s)
+        self._atraso_tmp: dict[str, float] = {}   # das que tocam da internet (não estão na biblioteca)
         self.b_panico = botao("🚨 " + t("panico"), "panico", t("panico_dica"))
         self.b_panico.setCheckable(True)
         self.b_panico.clicked.connect(self.panico)
@@ -1270,6 +1385,7 @@ class JanelaPrincipal(QMainWindow):
         cx_fila, vf, self.lb_titulo_fila = caixa_xp("📋 " + t("fila"), "fila")
         self.lista = QListWidget()
         self.lista.setObjectName("fila")
+        self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.lista.setDragDropMode(QAbstractItemView.InternalMove)
         self.lista.setDefaultDropAction(Qt.MoveAction)
         self.lista.setSelectionMode(QAbstractItemView.SingleSelection)
@@ -1366,6 +1482,12 @@ class JanelaPrincipal(QMainWindow):
         if it:
             self.fila.editar(item_id, tom=it.tom + d)
 
+    def _ajustar_altura(self, item_id: str) -> None:
+        par = self._linhas.get(item_id)      # a fila pode ter sido refeita antes (a linha velha já não existe)
+        if par and par[0].sizeHint().height() != par[1].sizeHint().height():
+            par[0].setSizeHint(QSize(1, par[1].sizeHint().height()))
+            self.lista.doItemsLayout()       # a lista não refaz o layout sozinha quando muda a altura do item
+
     def _fila_mudou(self) -> None:
         self.lista.blockSignals(True)
         self.lista.clear()
@@ -1374,7 +1496,9 @@ class JanelaPrincipal(QMainWindow):
             li = QListWidgetItem()
             li.setData(Qt.UserRole, it.id)
             w = LinhaFila(self, it, n)
-            li.setSizeHint(w.sizeHint())
+            # largura 1: a linha nunca passa da largura da lista (título longo quebra em vez de criar barra)
+            w.ao_altura = lambda i=it.id: self._ajustar_altura(i)
+            li.setSizeHint(QSize(1, w.sizeHint().height()))
             self.lista.addItem(li)
             self.lista.setItemWidget(li, w)
             self._linhas[it.id] = (li, w)
@@ -1536,9 +1660,11 @@ class JanelaPrincipal(QMainWindow):
         prox = self.fila.proximo()
         self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
         self._mandar_fila_tela()
+        self.b_trava.setChecked(False)          # cada música começa com o tom travado
+        self._atraso_musica = self._atraso_tmp.get(it.video_id, self.bib.atraso(it.video_id))
         self.tela2.tocar(fonte, it.tom, it.volume, ganho, it.participante, it.titulo,
                          sem_voz=str(sem_voz) if sem_voz else None, ganho_sem_voz=self.bib.ganho_sem_voz(it.video_id),
-                         filtro_voz=filtro)
+                         filtro_voz=filtro, atraso=self._atraso_total())
         self.b_voz.setChecked(False)
         self.sl_vol.blockSignals(True)
         self.sl_vol.setValue(it.volume)
@@ -1572,7 +1698,33 @@ class JanelaPrincipal(QMainWindow):
                 self.anunciar()
         self._atualizar_controles()
 
+    def _mudou_trava(self, liberado: bool) -> None:
+        self.b_trava.setText(t("tom_liberado") if liberado else t("tom_liberar"))
+        self._atualizar_controles()
+
+    def _atraso_total(self) -> float:
+        return float(config.get("atraso_equip") or 0.0) + self._atraso_musica
+
+    def mudar_atraso(self, d: float | None) -> None:
+        """Letra atrasada (+) / adiantada (−) / zerar (None): corrige a música tocando e guarda nela."""
+        it = self.fila.atual
+        if not it:
+            return
+        novo = 0.0 if d is None else max(-3.0, min(3.0, round(self._atraso_musica + d, 2)))
+        self._atraso_musica = novo
+        if not self.bib.definir_atraso(it.video_id, novo):
+            self._atraso_tmp[it.video_id] = novo
+        self.tela2.set_atraso(self._atraso_total())
+        self._mostrar_atraso()
+
+    def _mostrar_atraso(self) -> None:
+        self.lb_atraso.setText(fmt_seg(self._atraso_musica))
+        self.lb_atraso.setToolTip(t("sincronia_dica", e=fmt_seg(float(config.get("atraso_equip") or 0.0))))
+
     def mudar_tom_atual(self, d: int) -> None:
+        if self.fila.atual and not self.b_trava.isChecked():
+            self.statusBar().showMessage("🔒 " + t("tom_travado_msg"), 3500)
+            return
         if self.fila.atual:
             it = self.fila.atual
             self.fila.editar(it.id, tom=it.tom + d)
@@ -1629,6 +1781,16 @@ class JanelaPrincipal(QMainWindow):
                 self.lb_aviso.hide()
         self.sl_t.setEnabled(tocando)
         self.sl_vol.setEnabled(self.fila.atual is not None)
+        tocando_agora = self.fila.atual is not None
+        self.b_trava.setEnabled(tocando_agora)
+        pode_tom = (not tocando_agora or self.b_trava.isChecked()) and (tocando_agora or e == "anuncio")
+        self.b_tom_m.setEnabled(pode_tom)
+        self.b_tom_p.setEnabled(pode_tom)
+        for b in (self.b_letra_atr, self.b_letra_adi, self.b_atraso_zero):
+            b.setEnabled(tocando_agora)
+        if not tocando_agora:
+            self._atraso_musica = 0.0
+        self._mostrar_atraso()
         self.b_panico.setChecked(e == "panico")
         if self.fila.atual and tocando:
             self.lb_cantor.setText(self.fila.atual.participante)
@@ -1680,7 +1842,7 @@ class JanelaPrincipal(QMainWindow):
         if self.aba_yt is not None and self.aba_yt.view.hasFocus():
             return False
         foco = QApplication.focusWidget()
-        if isinstance(foco, (QLineEdit, QComboBox, QSpinBox)):
+        if isinstance(foco, (QLineEdit, QComboBox, QAbstractSpinBox)):
             return False
         if ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier):
             return False

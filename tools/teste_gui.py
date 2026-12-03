@@ -69,6 +69,7 @@ def passo(n=[0]):
         foto("g2_anuncio")
         j.acao_principal()          # começar
     elif s == 10:
+        j.b_trava.setChecked(True)  # libera o tom (trava desde a v0.1.8)
         j.mudar_tom_atual(+1)
         foto("g3_tocando")
     elif s == 12:

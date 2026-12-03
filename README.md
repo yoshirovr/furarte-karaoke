@@ -29,6 +29,9 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - Aba **Biblioteca** com todas as músicas já baixadas e barra de pesquisa (ordem: mais cantadas, mais recentes ou A–Z).
 - **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv). Dois cliques numa música do histórico colocam ela na fila de novo, e dá pra mudar antes quem canta, o nome e o tom.
 - **Próximos na TV**: o vídeo encolhe um pouco e a lista dos próximos a cantar entra pela direita, com animação. Sozinha ela aparece só no começo de cada música (tempo nas Configurações); o botão **📋 Próximos na TV** (ou a tecla P) deixa ela fixa o tempo todo.
+- **Trava do tom**: a música que está tocando começa com o tom travado (🔒 **Liberar tom** no painel Agora), pra ninguém mudar sem querer. Trava de novo sozinha a cada música.
+- **Sincronia da letra**: se a letra aparece fora do tempo do canto, os botões **Letra atrasada / Letra adiantada** corrigem 0,05 s por clique, e fica salvo naquela música. Se for em todas (TV ou som com atraso), ajuste a sincronia do equipamento nas Configurações.
+- **Fila**: arraste ou use ▲▼ pra mudar a ordem; clique no tom pra mudar. Títulos longos quebram em até 2 linhas.
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
 
@@ -82,6 +85,9 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - A **Library** tab with every downloaded song and a search bar (sort by most sung, newest or A–Z).
 - **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export. Double-click a song in the history to queue it again, after adjusting the singer, title and key.
 - **Up next on TV**: the video shrinks a little and the list of the next singers slides in from the right. On its own it only shows at the start of each song (time in Settings); the **📋 Up next on TV** button (or the P key) keeps it there all the time.
+- **Key lock**: the song that is playing starts with its key locked (🔒 **Unlock key** in the Now panel), so nobody changes it by accident. It locks again on every song.
+- **Lyrics sync**: if the lyrics are off from the singing, the **Lyrics late / Lyrics early** buttons fix it 0.05 s per click, saved for that song. If it happens on every song (TV or sound system lag), set the equipment sync in Settings.
+- **Queue**: drag or use ▲▼ to reorder; click the key to change it. Long titles wrap to up to 2 lines.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
 

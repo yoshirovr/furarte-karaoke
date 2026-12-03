@@ -45,6 +45,21 @@ class Biblioteca:
     def ganho(self, video_id: str) -> float:
         return float(self.itens.get(video_id, {}).get("ganho_db", 0.0))
 
+    def atraso(self, video_id: str) -> float:
+        """Sincronia desta música (s, somada à do equipamento)."""
+        return float(self.itens.get(video_id, {}).get("atraso", 0.0))
+
+    def definir_atraso(self, video_id: str, seg: float) -> bool:
+        with _lock:
+            if video_id not in self.itens:
+                return False
+            if abs(seg) < 0.001:
+                self.itens[video_id].pop("atraso", None)
+            else:
+                self.itens[video_id]["atraso"] = round(seg, 3)
+            self._salvar()
+            return True
+
     # ------------------------------------------------------------ versão sem voz (instrumental feito pela IA)
     def arquivo_sem_voz(self, video_id: str) -> Path | None:
         d = self.itens.get(video_id)
@@ -95,7 +110,7 @@ class Biblioteca:
                 "arquivo": arquivo.name, "baixado_em": antigo.get("baixado_em") or time.time(),
                 "vezes": antigo.get("vezes", 0),
             }
-            for k in ("sem_voz", "ganho_sem_voz", "usar_sem_voz", "usar_filtro_voz", "ultima_vez"):
+            for k in ("sem_voz", "ganho_sem_voz", "usar_sem_voz", "usar_filtro_voz", "ultima_vez", "atraso"):
                 if k in antigo:
                     self.itens[video_id][k] = antigo[k]
             self._salvar()
