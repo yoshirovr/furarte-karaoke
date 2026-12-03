@@ -362,6 +362,97 @@ def marca_dagua(W: int, H: int) -> QImage:
     return img
 
 
+def largura_painel(W: int, H: int) -> int:
+    """Largura da coluna dos próximos (o vídeo encolhe pra caber do lado)."""
+    return int(min(W * 0.25, H * 0.46))
+
+
+def _texto_cabe(p: QPainter, texto: str, r: QRectF, px: float, cor: QColor, negrito: bool = True,
+                alinhar=Qt.AlignLeft | Qt.AlignVCenter) -> None:
+    """Texto simples numa linha: diminui um pouco e, se ainda não couber, corta com '…'."""
+    px = ajustar_px(texto, fonte_ui(), r.width(), px, px * 0.75)
+    f = QFont(fonte_ui())
+    f.setPixelSize(max(1, int(px)))
+    f.setBold(negrito)
+    texto = QFontMetricsF(f).elidedText(texto, Qt.ElideRight, r.width())
+    p.setFont(f)
+    p.setPen(QColor(0, 10, 40, 170))
+    p.drawText(r.translated(max(1.0, px * 0.06), max(1.0, px * 0.06)), alinhar, texto)
+    p.setPen(cor)
+    p.drawText(r, alinhar, texto)
+
+
+def painel_fila(lista: list[tuple[str, str]], total: int, W: int, H: int) -> QImage:
+    """Coluna da direita com os próximos a cantar (o 1º em destaque)."""
+    w = largura_painel(W, H)
+    img, p = _img(w, H)
+    # fundo: céu da noite, bem escuro, com um fio de luz na borda (o vídeo fica do lado)
+    g = QLinearGradient(0, 0, 0, H)
+    g.setColorAt(0, QColor(12, 38, 96, 240))
+    g.setColorAt(1, QColor(4, 12, 40, 245))
+    p.fillRect(QRectF(0, 0, w, H), g)
+    gb = QLinearGradient(0, 0, w * 0.06, 0)
+    gb.setColorAt(0, QColor(140, 200, 255, 110))
+    gb.setColorAt(1, QColor(140, 200, 255, 0))
+    p.fillRect(QRectF(0, 0, w * 0.06, H), gb)
+    m = w * 0.07
+    largura = w - 2 * m
+    # título
+    ht = H * 0.085
+    topo = QRectF(m, H * 0.045, largura, ht)
+    caixa_xp(p, topo, ht * 0.32)
+    desenhar_pata(p, QPointF(topo.left() + ht * 0.55, topo.center().y()), ht * 0.78, sombra=False)
+    texto_contorno(p, t("painel_titulo"), QPointF(topo.left() + ht * 1.05 + (largura - ht * 1.15) / 2,
+                                                  topo.center().y()), ht * 0.36, largura - ht * 1.3,
+                   cor=QColor("#FFE9A8"), contorno=QColor(0, 20, 80))
+    y = topo.bottom() + H * 0.035
+    if not lista:
+        texto_contorno(p, t("painel_vazia"), QPointF(w / 2, H * 0.42), H * 0.04, largura)
+        texto_marca(p, t("painel_peca"), QPointF(w / 2, H * 0.5), H * 0.055, largura)
+        p.end()
+        return img
+    hc = H * 0.125
+    for n, (nome, musica) in enumerate(lista, 1):
+        r = QRectF(m, y, largura, hc)
+        if n == 1:
+            caixa_xp(p, r, hc * 0.22, QColor("#2E9E3E"), 240)
+        else:
+            caixa_xp(p, r, hc * 0.22, QColor("#2A4FA8"), 150)
+        # número numa bolinha laranja
+        d = hc * 0.52
+        c = QPointF(r.left() + hc * 0.42, r.center().y())
+        gn = QLinearGradient(c.x(), c.y() - d / 2, c.x(), c.y() + d / 2)
+        gn.setColorAt(0, LARANJA_CLARO)
+        gn.setColorAt(1, LARANJA)
+        p.setPen(QPen(SOMBRA, max(1.5, d * 0.06)))
+        p.setBrush(gn)
+        p.drawEllipse(c, d / 2, d / 2)
+        _texto_cabe(p, str(n), QRectF(c.x() - d / 2, c.y() - d / 2, d, d), d * 0.62, QColor("white"),
+                    alinhar=Qt.AlignCenter)
+        x0 = r.left() + hc * 0.82
+        tw = r.right() - x0 - hc * 0.15
+        if n == 1:
+            _texto_cabe(p, t("overlay_proximo").rstrip(":"), QRectF(x0, r.top() + hc * 0.07, tw, hc * 0.22),
+                        hc * 0.17, QColor("#FFE9A8"))
+            _texto_cabe(p, nome, QRectF(x0, r.top() + hc * 0.27, tw, hc * 0.38), hc * 0.3, QColor("white"))
+            if musica:
+                _texto_cabe(p, "♪ " + musica, QRectF(x0, r.top() + hc * 0.64, tw, hc * 0.26), hc * 0.17,
+                            QColor(225, 255, 225), negrito=False)
+        elif not musica:
+            _texto_cabe(p, nome, QRectF(x0, r.top(), tw, hc), hc * 0.28, QColor("white"))
+        else:
+            _texto_cabe(p, nome, QRectF(x0, r.top() + hc * 0.14, tw, hc * 0.4), hc * 0.28, QColor("white"))
+            if musica:
+                _texto_cabe(p, "♪ " + musica, QRectF(x0, r.top() + hc * 0.56, tw, hc * 0.28), hc * 0.17,
+                            QColor(215, 230, 255), negrito=False)
+        y = r.bottom() + H * 0.018
+    if total > len(lista):
+        _texto_cabe(p, t("painel_mais", n=total - len(lista)), QRectF(m, y + H * 0.01, largura, H * 0.05),
+                    H * 0.03, QColor(200, 220, 255), alinhar=Qt.AlignCenter)
+    p.end()
+    return img
+
+
 def com_alfa(img: QImage, alfa: float) -> QImage:
     if alfa >= 0.999:
         return img

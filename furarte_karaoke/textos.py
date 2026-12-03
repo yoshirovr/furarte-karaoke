@@ -7,6 +7,12 @@ PT = {
     # arte da tela 2
     "arte_proximo": "Próximo(a)", "arte_microfone": "Pegue o microfone!", "arte_peca": "Peça sua música!",
     "overlay_cantando": "Cantando agora", "overlay_proximo": "Próximo:", "tom_original": "original",
+    "painel_titulo": "Próximos", "painel_vazia": "A fila está vazia", "painel_peca": "Peça a sua!",
+    "painel_mais": "+{n} na fila", "painel_botao": "Próximos na TV",
+    "painel_botao_dica": "Encolhe o vídeo e mostra a lista dos próximos do lado (P). Ligado = fica o tempo todo; "
+                         "desligado = só aparece no começo de cada música (ajuste nas Configurações).",
+    "painel_inicio": "Mostrar os próximos no começo de cada música (s, 0 = não)",
+    "painel_qtd": "Quantos próximos na lista",
     # janela principal
     "tab_busca": "Busca", "tab_youtube": "YouTube", "tab_historico": "Histórico da noite",
     "buscar": "Buscar", "buscar_dica": "Nome da música ou do artista…", "add_karaoke": "Procurar com “karaokê”",
@@ -95,12 +101,18 @@ PT = {
     "deps_linux": "Instale o mpv e o ffmpeg pelo gerenciador de pacotes. Ex.: sudo apt install libmpv2 ffmpeg",
     "erro": "Ops", "sobre": "Sobre",
     "sair_ok": "Fechar o FurArte Karaokê? A fila fica salva.",
-    "atalhos": "Atalhos: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · F12 = pânico",
+    "atalhos": "Atalhos: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico",
 }
 
 EN = {
     "arte_proximo": "Up next", "arte_microfone": "Grab the mic!", "arte_peca": "Request your song!",
     "overlay_cantando": "Now singing", "overlay_proximo": "Next:", "tom_original": "original",
+    "painel_titulo": "Up next", "painel_vazia": "The queue is empty", "painel_peca": "Sign up!",
+    "painel_mais": "+{n} more in the queue", "painel_botao": "Up next on TV",
+    "painel_botao_dica": "Shrinks the video and shows the next singers beside it (P). On = always there; "
+                         "off = only at the start of each song (set it in Settings).",
+    "painel_inicio": "Show the next singers at the start of each song (s, 0 = no)",
+    "painel_qtd": "How many next singers in the list",
     "tab_busca": "Search", "tab_youtube": "YouTube", "tab_historico": "Tonight's history",
     "buscar": "Search", "buscar_dica": "Song or artist name…", "add_karaoke": "Search with “karaoke”",
     "buscando": "Searching YouTube…", "nada_achado": "Nothing found.", "ja_baixada": "downloaded",
@@ -183,7 +195,7 @@ EN = {
     "deps_linux": "Install mpv and ffmpeg with your package manager, e.g. sudo apt install libmpv2 ffmpeg",
     "erro": "Oops", "sobre": "About",
     "sair_ok": "Close FurArte Karaokê? The queue stays saved.",
-    "atalhos": "Shortcuts: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · F12 = panic",
+    "atalhos": "Shortcuts: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic",
 }
 
 _idioma = "pt"

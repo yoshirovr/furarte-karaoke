@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import ctypes
+import logging
+import sys
 import time
 
-from PySide6.QtCore import QObject, QRectF, Qt, QTimer, Signal
+from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QStackedLayout, QWidget
 
@@ -14,8 +16,11 @@ from .textos import t
 caminhos.preparar_libmpv()
 import mpv  # noqa: E402
 
+_log = logging.getLogger("furarte")
+
 # ids de overlay do mpv (0..63)
-OV_MARCA, OV_CANTANDO, OV_PROXIMO, OV_TOM = 1, 2, 3, 4
+OV_MARCA, OV_CANTANDO, OV_PROXIMO, OV_TOM, OV_FILA = 1, 2, 3, 4, 5
+PAINEL_DUR = 0.75     # segundos da animação do painel dos próximos entrar/sair
 
 
 # tirar a voz sem IA: a voz quase sempre está no centro (igual nos 2 lados), então "esquerda − direita" some com
@@ -98,32 +103,85 @@ class Tela2(QWidget):
         self._timer_ov = QTimer(self)
         self._timer_ov.timeout.connect(self._atualizar_overlays)
         self._timer_ov.start(50)
+        self.ao_tecla = None           # atalhos do operador também com a tela do karaokê em foco
+        # painel dos próximos (coluna da direita; o vídeo encolhe pra caber)
+        self.fila_tela: list[tuple[str, str]] = []
+        self.fila_total = 0
+        self.painel_fixo = bool(config.get("painel_fixo"))
+        self._painel_p = 0.0           # 0 = escondido, 1 = todo pra dentro
+        self._painel_t = time.monotonic()
+        self._margem = 0.0             # margem direita do vídeo que o mpv está usando agora
+        self._margem_ok = True         # mpv antigo sem video-margin-ratio: o painel fica por cima do vídeo
+
+    def keyPressEvent(self, ev) -> None:
+        if self.ao_tecla is None or not self.ao_tecla(ev):
+            super().keyPressEvent(ev)
 
     # ------------------------------------------------------------ janela/tela
-    def posicionar(self) -> None:
+    def posicionar(self, tela_interface=None) -> None:
+        """Põe a tela do karaokê na TV/projetor, em tela cheia.
+
+        Sem escolha nas configurações, vai pra uma tela que não seja a da interface (no Linux a "principal"
+        do sistema nem sempre é a do operador). Depois confere se a janela foi mesmo pra lá e tenta de novo:
+        no Linux (X11/XWayland) o gerenciador de janelas às vezes abre na tela do mouse/da janela ativa.
+        """
         nome = config.get("tela_karaoke")
         telas = QGuiApplication.screens()
-        principal = QGuiApplication.primaryScreen()
+        interface = tela_interface or QGuiApplication.primaryScreen()
         alvo = None
         if nome == "__janela__":
             alvo = None
         elif nome:
             alvo = next((s for s in telas if s.name() == nome), None)
         if alvo is None and nome != "__janela__":
-            alvo = next((s for s in telas if s is not principal), None)
+            alvo = next((s for s in telas if s is not interface), None)
+        _log.info("telas: %s · interface: %s · escolhida nas config.: %s · vai pra: %s",
+                  ", ".join(f"{s.name()} {s.geometry().x()},{s.geometry().y()} {s.geometry().width()}x"
+                            f"{s.geometry().height()}" for s in telas),
+                  interface.name() if interface else "-", nome or "(automática)", alvo.name() if alvo else "janela")
+        self._alvo = alvo
         if alvo is None:      # sem 2ª tela: janela normal pra testar
             self.setWindowFlags(Qt.Window)
             self.setCursor(Qt.ArrowCursor)
             self.resize(960, 540)
             self.showNormal()
             return
-        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)
+        if self.isVisible() and self.windowHandle() and self.windowHandle().screen() is alvo and self.isFullScreen():
+            return
+        self.setWindowFlags(Qt.Window | Qt.FramelessWindowHint)   # (esconde a janela)
         self.setCursor(Qt.BlankCursor)
-        self.show()
+        # posição antes de existir a janela nativa: ela já nasce na tela certa (no X11 vai como "posição pedida")
+        self.setGeometry(alvo.geometry())
+        self.winId()
         if self.windowHandle():
             self.windowHandle().setScreen(alvo)
-        self.setGeometry(alvo.geometry())
         self.showFullScreen()
+        QTimer.singleShot(400, lambda: self._conferir_tela(1))
+
+    def _conferir_tela(self, tentativa: int) -> None:
+        alvo = getattr(self, "_alvo", None)
+        if alvo is None or not self.isVisible():
+            return
+        g, ga = self.frameGeometry(), alvo.geometry()
+        ok = ga.contains(g.center())
+        if ok:
+            if tentativa > 1:
+                _log.info("tela do karaokê foi pra %s na tentativa %d", alvo.name(), tentativa)
+            if not self.isFullScreen():
+                self.showFullScreen()
+            return
+        _log.warning("tela do karaokê abriu fora da TV (%d,%d %dx%d; queria %s %d,%d) — tentativa %d",
+                     g.x(), g.y(), g.width(), g.height(), alvo.name(), ga.x(), ga.y(), tentativa)
+        if tentativa >= 5:
+            return
+        # sai da tela cheia, anda até a outra tela como janela normal e volta pra tela cheia lá
+        self.showNormal()
+        if self.windowHandle():
+            self.windowHandle().setScreen(alvo)
+        self.setGeometry(ga.adjusted(40, 40, -40, -40))
+        self.move(ga.topLeft() + QPoint(40, 40))
+        QTimer.singleShot(150 * tentativa, lambda: (self.setGeometry(ga), self.showFullScreen()))
+        QTimer.singleShot(150 * tentativa + 450, lambda: self._conferir_tela(tentativa + 1))
 
     def iniciar_mpv(self) -> None:
         if self.mpv:
@@ -141,7 +199,20 @@ class Tela2(QWidget):
         }
         if ytdl:
             opts["script_opts"] = f"ytdl_hook-ytdl_path={ytdl}"
-        self.mpv = mpv.MPV(**opts)
+        x11 = sys.platform.startswith("linux") and QGuiApplication.platformName() == "xcb"
+        if x11:
+            # o app roda pelo X11 (xcb); num desktop Wayland o mpv preferiria desenhar pelo Wayland, que não
+            # entra na janela do app: ele abria uma janela própria na tela da interface. Força o X11 também.
+            opts["gpu_context"] = "x11egl,x11,x11vk"
+        try:
+            self.mpv = mpv.MPV(**opts)
+        except Exception:  # noqa: BLE001 - mpv antigo que não aceita lista de contextos
+            if not x11:
+                raise
+            opts["gpu_context"] = "x11egl"
+            self.mpv = mpv.MPV(**opts)
+        _log.info("%s · plataforma Qt: %s · contexto: %s", getattr(self.mpv, "mpv_version", "?"),
+                  QGuiApplication.platformName(), opts.get("gpu_context", "auto"))
         self.mpv.observe_property("time-pos", lambda _n, v: self._ponte.tempo.emit(float(v or 0.0)))
         self.mpv.observe_property("duration", lambda _n, v: self._ponte.duracao.emit(float(v or 0.0)))
 
@@ -212,12 +283,46 @@ class Tela2(QWidget):
         self.mpv["volume-gain"] = ganho_sem_voz if sem_voz else ganho_db
         self.mpv.pause = False
         self._parando = False
+        if not self.painel_fixo:       # o painel automático entra de novo no começo desta música
+            self._painel_p = 0.0
+            self._aplicar_margem(0.0)
         self.mpv.loadfile(fonte, "replace")
         self.tocando, self.pausado, self.panico = True, False, False
         self.pilha.setCurrentWidget(self.video)
         self.arte.pausar_animacao(True)
         self._limpar_overlays()
         self.estado_mudou.emit()
+
+    def definir_fila(self, lista: list[tuple[str, str]], total: int) -> None:
+        """Os próximos a cantar (na ordem) pro painel do lado do vídeo."""
+        self.fila_tela, self.fila_total = list(lista), total
+
+    def set_painel_fixo(self, ligar: bool) -> None:
+        self.painel_fixo = bool(ligar)
+        config.set("painel_fixo", self.painel_fixo)
+        self._acordar_ov()
+
+    def _painel_quer(self) -> bool:
+        if not self.tocando or self.panico:
+            return False
+        if self.painel_fixo:
+            return True
+        seg = float(config.get("painel_inicio") or 0)
+        return bool(seg and self.fila_tela and 0.6 <= self.pos <= 0.6 + seg)
+
+    def _acordar_ov(self) -> None:
+        if self._timer_ov.interval() != 16:
+            self._timer_ov.setInterval(16)
+
+    def _aplicar_margem(self, m: float) -> None:
+        if not (self.mpv and self._margem_ok) or abs(m - self._margem) < 0.0005:
+            return
+        try:
+            self.mpv["video-margin-ratio-right"] = round(m, 4)
+            self._margem = m
+        except Exception as e:  # noqa: BLE001
+            self._margem_ok = False
+            _log.warning("mpv sem video-margin-ratio (o painel fica por cima do vídeo): %s", e)
 
     def definir_proximo(self, nome: str, musica: str) -> None:
         self.prox_nome, self.prox_musica = nome, musica
@@ -365,14 +470,40 @@ class Tela2(QWidget):
         return min(1.0, (t_agora - ini) / dur_fade, (fim - t_agora) / dur_fade)
 
     def _atualizar_overlays(self) -> None:
+        agora = time.monotonic()
+        dt, self._painel_t = min(0.2, agora - self._painel_t), agora
         if not (self.mpv and self.tocando and self.pilha.currentWidget() is self.video):
+            if self._timer_ov.interval() != 50:
+                self._timer_ov.setInterval(50)
             return
         W, H = self._tam_osd()
         pos, dur = self.pos, self.dur
+        # painel dos próximos: anda até onde deve estar; o vídeo encolhe junto
+        alvo = 1.0 if self._painel_quer() else 0.0
+        if self._painel_p != alvo:
+            passo = dt / PAINEL_DUR
+            self._painel_p = min(alvo, self._painel_p + passo) if alvo > self._painel_p                 else max(alvo, self._painel_p - passo)
+        x = self._painel_p
+        e = x * x * (3 - 2 * x)                       # suave no começo e no fim
+        pw = arte.largura_painel(W, H)
+        self._aplicar_margem(pw / W * e)
+        if e > 0.001:
+            n = max(1, int(config.get("painel_qtd") or 4))
+            lista = tuple(self.fila_tela[:n])
+            img = self._img(("fila", lista, self.fila_total, W, H),
+                            lambda: arte.painel_fila(list(lista), self.fila_total, W, H))
+            self._overlay(OV_FILA, img, int(round(W - pw * e)), 0, min(1.0, e * 1.6))
+        else:
+            self._overlay(OV_FILA, None, 0, 0, 0)
+        animando = self._painel_p != alvo
+        quer = 16 if animando else 50
+        if self._timer_ov.interval() != quer:
+            self._timer_ov.setInterval(quer)
+        Wv = int(W - pw * e) if self._margem_ok else W   # largura que o vídeo ocupa agora
         # pata no canto
         if config.get("marca_dagua"):
             img = self._img(("marca", W, H), lambda: arte.marca_dagua(W, H))
-            self._overlay(OV_MARCA, img, W - img.width() - int(W * 0.02), int(H * 0.03), 1.0)
+            self._overlay(OV_MARCA, img, Wv - img.width() - int(W * 0.02), int(H * 0.03), 1.0)
         else:
             self._overlay(OV_MARCA, None, 0, 0, 0)
         # "Cantando agora" no começo
@@ -383,12 +514,12 @@ class Tela2(QWidget):
         # "Próximo" no fim
         seg_p = float(config.get("segundos_proximo") or 20)
         a = 0.0
-        if self.prox_nome and dur > seg_p + 10:
+        if self.prox_nome and dur > seg_p + 10 and e < 0.5:   # com o painel aberto ele já mostra o próximo
             a = self._fade(pos, dur - seg_p, dur - 0.5)
         if a > 0:
             img = self._img(("prox", self.prox_nome, self.prox_musica, W, H),
                             lambda: arte.faixa_proximo(self.prox_nome, self.prox_musica, W, H))
-            self._overlay(OV_PROXIMO, img, int(W - img.width() - W * 0.025), int(H - img.height() - H * 0.05), a)
+            self._overlay(OV_PROXIMO, img, int(Wv - img.width() - W * 0.025), int(H - img.height() - H * 0.05), a)
         else:
             self._overlay(OV_PROXIMO, None, 0, 0, 0)
         # tom quando muda

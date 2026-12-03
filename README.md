@@ -28,7 +28,8 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
     No Windows dá pra ligar a IA na placa de vídeo em **Configurações** (qualquer placa com DirectX 12): uma música de 5 min fica pronta em menos de 1 min, em vez de uns 3 no processador.
 - Aba **Biblioteca** com todas as músicas já baixadas e barra de pesquisa (ordem: mais cantadas, mais recentes ou A–Z).
 - **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv). Dois cliques numa música do histórico colocam ela na fila de novo, e dá pra mudar antes quem canta, o nome e o tom.
-- **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · F12 = pânico.
+- **Próximos na TV**: o vídeo encolhe um pouco e a lista dos próximos a cantar entra pela direita, com animação. Sozinha ela aparece só no começo de cada música (tempo nas Configurações); o botão **📋 Próximos na TV** (ou a tecla P) deixa ela fixa o tempo todo.
+- **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
 
 ### Baixar
@@ -80,7 +81,8 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
     On Windows you can run the AI on the graphics card in **Settings** (any DirectX 12 card): a 5-min song is ready in under 1 min instead of about 3 on the processor.
 - A **Library** tab with every downloaded song and a search bar (sort by most sung, newest or A–Z).
 - **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export. Double-click a song in the history to queue it again, after adjusting the singer, title and key.
-- **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · F12 = panic.
+- **Up next on TV**: the video shrinks a little and the list of the next singers slides in from the right. On its own it only shows at the start of each song (time in Settings); the **📋 Up next on TV** button (or the P key) keeps it there all the time.
+- **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
 
 ### Download

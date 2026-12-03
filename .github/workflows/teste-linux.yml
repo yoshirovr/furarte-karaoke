@@ -17,6 +17,30 @@ jobs:
       - uses: actions/upload-artifact@v4
         with: { name: appimage, path: dist/FurArteKaraoke-x86_64.AppImage }
 
+  # quem roda da fonte no Arch usa o PySide6/Qt/mpv do sistema (Python 3.14, PySide6 6.12): foi onde o
+  # filtro de teclas do app inteiro derrubava o app (o PySide tentava embrulhar objetos internos do navegador)
+  fonte-arch:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Versão antiga (v0.1.6) pra conferir que o teste pega a queda
+        run: git worktree add ../antiga v0.1.6 && cp tools/teste_atalhos.py ../antiga/tools/
+      - name: Rodar do código-fonte no Arch
+        run: |
+          docker run --rm -v "$PWD/..:/w" -w /w/$(basename "$PWD") archlinux:latest bash -c '
+            pacman -Syu --noconfirm -q pyside6 qt6-webengine python-mpv mpv python-numpy yt-dlp ffmpeg xorg-server-xvfb xorg-xauth mesa ttf-dejavu > /dev/null || exit 3
+            python --version; python -c "import PySide6; print(\"PySide6\", PySide6.__version__)"
+            export FURARTE_DATA=/tmp/dados
+            echo "== v0.1.6 (esperado: cair) =="
+            (cd ../antiga && FURARTE_SO_MOUSE=1 timeout 120 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_atalhos.py 2>&1 | grep -v "^js:" | tail -n 25; echo "ANTIGA SAIU COM ${PIPESTATUS[0]}")
+            rm -rf /tmp/dados
+            echo "== esta versão =="
+            timeout 150 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_atalhos.py 2>&1 | grep -v "^js:" | tail -n 40; echo "NOVA SAIU COM ${PIPESTATUS[0]}"
+          ' | tee saida-fonte.txt
+      - name: Resultado
+        run: grep -q "NOVA SAIU COM 0" saida-fonte.txt
+
   testar:
     needs: appimage
     runs-on: ubuntu-24.04

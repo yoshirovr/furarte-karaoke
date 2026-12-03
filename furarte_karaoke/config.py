@@ -17,6 +17,9 @@ PADRAO: dict[str, Any] = {
     "volume_tada": 80,
     "segundos_cantando": 6,
     "segundos_proximo": 20,
+    "painel_fixo": False,         # lista dos próximos do lado do vídeo o tempo todo (botão "Próximos na TV")
+    "painel_inicio": 20,          # sem o fixo: mostra a lista nos primeiros N segundos de cada música (0 = não)
+    "painel_qtd": 4,              # quantos próximos na lista
     "ia_gpu": False,              # remoção de voz com IA na placa de vídeo (Windows, DirectML)
     "comecar_sozinho": 0,         # segundos depois de chamar o próximo pra música começar sozinha (0 = não)
     # aba YouTube sem placa de vídeo: no Linux já vem ligado (driver de vídeo de cada distro derrubava o

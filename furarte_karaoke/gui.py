@@ -946,6 +946,15 @@ class DialogoConfig(QDialog):
         self.sp_prox.setRange(0, 60)
         self.sp_prox.setValue(int(config.get("segundos_proximo")))
         f.addRow(t("seg_proximo") + ":", self.sp_prox)
+        self.sp_painel = QSpinBox()
+        self.sp_painel.setRange(0, 120)
+        self.sp_painel.setValue(int(config.get("painel_inicio")))
+        f.addRow(t("painel_inicio") + ":", self.sp_painel)
+        self.cb_painel_qtd = QComboBox()
+        for n in (3, 4, 5, 6):
+            self.cb_painel_qtd.addItem(str(n), n)
+        self.cb_painel_qtd.setCurrentIndex(max(0, self.cb_painel_qtd.findData(int(config.get("painel_qtd")))))
+        f.addRow(t("painel_qtd") + ":", self.cb_painel_qtd)
         v.addLayout(f)
         self.ck_tada = QCheckBox(t("som_tada"))
         self.ck_tada.setChecked(bool(config.get("som_tada")))
@@ -1021,6 +1030,8 @@ class DialogoConfig(QDialog):
         config.set("qualidade", self.cb_qual.currentData())
         config.set("segundos_cantando", self.sp_cant.value())
         config.set("segundos_proximo", self.sp_prox.value())
+        config.set("painel_inicio", self.sp_painel.value())
+        config.set("painel_qtd", int(self.cb_painel_qtd.currentData()))
         config.set("som_tada", self.ck_tada.isChecked())
         config.set("marca_dagua", self.ck_marca.isChecked())
         config.set("verificar_updates", self.ck_upd.isChecked())
@@ -1030,7 +1041,7 @@ class DialogoConfig(QDialog):
         if self.ck_ia_gpu.isEnabled():
             config.set("ia_gpu", self.ck_ia_gpu.isChecked())   # vale já na próxima música
         if tela_antes != self.cb_tela.currentData():
-            self.janela.tela2.posicionar()
+            self.janela.tela2.posicionar(self.janela.screen())
         self.accept()
 
 
@@ -1049,6 +1060,7 @@ class JanelaPrincipal(QMainWindow):
         self.fila = Fila(self.bib)
         self.minis = Miniaturas()
         self.tela2 = Tela2()
+        self.tela2.ao_tecla = self.tecla
         self.anunciado: str | None = None     # id do item cuja arte de "próximo" está na tela
         self._pulados: set[str] = set()       # quem esperava a IA quando o próximo foi chamado
         self._linhas: dict[str, tuple[QListWidgetItem, LinhaFila]] = {}
@@ -1067,7 +1079,10 @@ class JanelaPrincipal(QMainWindow):
         self._timer_previa = QTimer(self)
         self._timer_previa.timeout.connect(self._previa)
         self._timer_previa.start(333)
-        QApplication.instance().installEventFilter(self)
+        # atalhos: o filtro fica só na janela nativa da tela principal (e não no app inteiro). Um filtro no app
+        # inteiro recebe também os objetos internos do navegador (Chromium), e o PySide derrubava o app ao
+        # olhar pra eles (Linux, PySide do sistema: segfault ao passar o mouse na página do YouTube)
+        self._janela_atalhos = None
         geo = config.get("geometria")
         if geo:
             self.restoreGeometry(bytes.fromhex(geo))
@@ -1216,6 +1231,12 @@ class JanelaPrincipal(QMainWindow):
         hauto.addWidget(lb_auto)
         hauto.addWidget(self.cb_auto)
         hauto.addStretch(1)
+        # lista dos próximos do lado do vídeo, na TV (ligado = o tempo todo)
+        self.b_painel = botao("📋 " + t("painel_botao"), dica=t("painel_botao_dica"))
+        self.b_painel.setCheckable(True)
+        self.b_painel.setChecked(self.tela2.painel_fixo)
+        self.b_painel.clicked.connect(self._mudou_painel)
+        hauto.addWidget(self.b_painel)
         va.addLayout(hauto)
         self._auto = QTimer(self)
         self._auto.setInterval(1000)
@@ -1271,8 +1292,20 @@ class JanelaPrincipal(QMainWindow):
         self.lb_status = QLabel()
         self.statusBar().addPermanentWidget(self.lb_status)
 
+    def _ligar_atalhos(self) -> None:
+        w = self.windowHandle()
+        if w is not None and w is not self._janela_atalhos:
+            w.installEventFilter(self)
+            self._janela_atalhos = w
+
+    def event(self, ev) -> bool:
+        if ev.type() == QEvent.WinIdChange:      # a janela nativa foi recriada
+            QTimer.singleShot(0, self._ligar_atalhos)
+        return super().event(ev)
+
     def showEvent(self, ev) -> None:
         super().showEvent(ev)
+        self._ligar_atalhos()
         if not getattr(self, "_ja_mostrou", False):
             self._ja_mostrou = True
             if self.aba_yt is not None:     # o navegador já foi desenhado uma vez: volta pra aba de busca
@@ -1282,7 +1315,7 @@ class JanelaPrincipal(QMainWindow):
         logging.getLogger("furarte").info("navegador YouTube: %s · mpv: %s · ffmpeg: %s · yt-dlp: %s · deno: %s",
                                           TEM_WEB, caminhos.achar_libmpv(), caminhos.achar_ffmpeg(),
                                           caminhos.achar_ytdlp(), caminhos.achar_deno())
-        self.tela2.posicionar()
+        self.tela2.posicionar(self.screen())
         self.tela2.iniciar_mpv()
         self.tela2.mostrar_espera()
         self.activateWindow()
@@ -1353,6 +1386,7 @@ class JanelaPrincipal(QMainWindow):
         # o cartaz e a faixa "próximo" acompanham quem é o primeiro da fila agora
         prox = self.fila.proximo()
         self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
+        self._mandar_fila_tela()
         if self.anunciado and not self.tela2.tocando:
             if not prox:
                 self.anunciado = None
@@ -1452,6 +1486,16 @@ class JanelaPrincipal(QMainWindow):
         if self.estado() == "anuncio":
             self.b_principal.setText("▶ " + (t("comecar_em", n=n) if n else t("comecar")))
 
+    def _mandar_fila_tela(self) -> None:
+        """Lista dos próximos pro painel do lado do vídeo (o próximo de verdade primeiro)."""
+        prox = self.fila.proximo()
+        ordem = ([prox] if prox else []) + [i for i in self.fila.itens if i is not prox]
+        self.tela2.definir_fila([(i.participante, i.titulo) for i in ordem], len(ordem))
+
+    def _mudou_painel(self, ligar: bool) -> None:
+        self.tela2.set_painel_fixo(ligar)
+        self.b_painel.setChecked(self.tela2.painel_fixo)
+
     def _tique_auto(self) -> None:
         if self.estado() != "anuncio":     # alguém clicou Começar, apertou pânico etc.
             self._parar_auto()
@@ -1491,6 +1535,7 @@ class JanelaPrincipal(QMainWindow):
         filtro = it.filtro_voz or (it.sem_voz and not sem_voz)
         prox = self.fila.proximo()
         self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
+        self._mandar_fila_tela()
         self.tela2.tocar(fonte, it.tom, it.volume, ganho, it.participante, it.titulo,
                          sem_voz=str(sem_voz) if sem_voz else None, ganho_sem_voz=self.bib.ganho_sem_voz(it.video_id),
                          filtro_voz=filtro)
@@ -1620,16 +1665,22 @@ class JanelaPrincipal(QMainWindow):
 
     # ------------------------------------------------------------ atalhos
     def eventFilter(self, obj, ev) -> bool:
-        if ev.type() != QEvent.KeyPress or not self.isActiveWindow():
+        if obj is not self._janela_atalhos or ev.type() != QEvent.KeyPress:
             return False
+        return self.tecla(ev)
+
+    def tecla(self, ev) -> bool:
+        """Atalhos do operador (janela principal e tela do karaokê). True = usou a tecla."""
         k = ev.key()
         if k == Qt.Key_F12:
             self.panico(not self.tela2.panico)
             return True
+        # o foco na página do YouTube: as teclas são da página (e não pega o widget de dentro do navegador,
+        # que é do Chromium e derruba o PySide; hasFocus segue o "focus proxy" sem passar ele pro Python)
+        if self.aba_yt is not None and self.aba_yt.view.hasFocus():
+            return False
         foco = QApplication.focusWidget()
         if isinstance(foco, (QLineEdit, QComboBox, QSpinBox)):
-            return False
-        if self.aba_yt is not None and foco is not None and (foco is self.aba_yt.view or self.aba_yt.view.isAncestorOf(foco)):
             return False
         if ev.modifiers() & (Qt.ControlModifier | Qt.AltModifier):
             return False
@@ -1645,6 +1696,9 @@ class JanelaPrincipal(QMainWindow):
             return True
         if k == Qt.Key_N:
             self.pular()
+            return True
+        if k == Qt.Key_P:
+            self._mudou_painel(not self.tela2.painel_fixo)
             return True
         if k == Qt.Key_V:
             if self.b_voz.isEnabled():
