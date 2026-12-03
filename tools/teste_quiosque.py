@@ -10,6 +10,11 @@ import sys
 faulthandler.dump_traceback_later(150, exit=True)
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("FURARTE_DATA", os.path.join(os.environ.get("TEMP", "/tmp"), "furarte_teste_gui"))
+if sys.platform.startswith("linux"):   # igual ao teste_atalhos: xcb e o navegador sem placa de vídeo (CI como root)
+    import furarte_karaoke.app  # noqa: E402,F401
+    os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = ("--disable-gpu --disable-gpu-compositing"
+                                                + (" --no-sandbox" if os.geteuid() == 0 else ""))
+    os.environ.setdefault("QT_QUICK_BACKEND", "software")
 
 from PySide6.QtCore import QEvent, QPointF, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QKeyEvent, QMouseEvent  # noqa: E402
