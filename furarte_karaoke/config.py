@@ -17,6 +17,7 @@ PADRAO: dict[str, Any] = {
     "volume_tada": 80,
     "segundos_cantando": 6,
     "segundos_proximo": 20,
+    "ia_gpu": False,              # remoção de voz com IA na placa de vídeo (Windows, DirectML)
     "comecar_sozinho": 0,         # segundos depois de chamar o próximo pra música começar sozinha (0 = não)
     # aba YouTube sem placa de vídeo: no Linux já vem ligado (driver de vídeo de cada distro derrubava o
     # navegador); no Windows liga sozinho se o navegador derrubou o app

@@ -2,6 +2,7 @@
 
 python rodar.py --teste-ia <video> <saida.m4a>   confere a remoção de voz sem abrir a janela (código 0 = deu certo)
 python rodar.py --teste-web <foto.png>           abre o YouTube no navegador embutido e um menu suspenso (código 0 = ok)
+python rodar.py --teste-gpu                      a IA tem como usar a placa de vídeo? (código 0 = sim)
 """
 import sys
 
@@ -74,6 +75,9 @@ def _teste_web(foto: str) -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--teste-gpu"]:
+        from furarte_karaoke import separacao
+        sys.exit(0 if separacao.gpu_disponivel() else 1)
     if len(sys.argv) == 3 and sys.argv[1] == "--teste-web":
         sys.exit(_teste_web(sys.argv[2]))
     if len(sys.argv) == 4 and sys.argv[1] == "--teste-ia":

@@ -956,7 +956,14 @@ class DialogoConfig(QDialog):
         self.ck_gpu = QCheckBox(t("sem_gpu"))
         self.ck_gpu.setToolTip(t("sem_gpu_dica"))
         self.ck_gpu.setChecked(bool(config.get("navegador_sem_gpu")))
-        for c in (self.ck_tada, self.ck_marca, self.ck_upd, self.ck_gpu):
+        self.ck_ia_gpu = QCheckBox(t("ia_gpu"))
+        if separacao.gpu_disponivel():
+            self.ck_ia_gpu.setToolTip(t("ia_gpu_dica"))
+            self.ck_ia_gpu.setChecked(bool(config.get("ia_gpu")))
+        else:
+            self.ck_ia_gpu.setEnabled(False)
+            self.ck_ia_gpu.setToolTip(t("ia_gpu_nao"))
+        for c in (self.ck_tada, self.ck_marca, self.ck_upd, self.ck_gpu, self.ck_ia_gpu):
             v.addWidget(c)
         # biblioteca
         gb = QFrame()
@@ -1020,6 +1027,8 @@ class DialogoConfig(QDialog):
         if self.ck_gpu.isChecked() != bool(config.get("navegador_sem_gpu")):
             config.set("navegador_sem_gpu", self.ck_gpu.isChecked())
             QMessageBox.information(self, NOME, t("sem_gpu_reiniciar"))
+        if self.ck_ia_gpu.isEnabled():
+            config.set("ia_gpu", self.ck_ia_gpu.isChecked())   # vale já na próxima música
         if tela_antes != self.cb_tela.currentData():
             self.janela.tela2.posicionar()
         self.accept()
@@ -1127,6 +1136,10 @@ class JanelaPrincipal(QMainWindow):
         self.aba_hist.cantar_de_novo.connect(self._cantar_de_novo)
         self.abas.addTab(self.aba_hist, "📜 " + t("tab_historico"))
         self.abas.currentChanged.connect(self._aba_mudou)
+        if self.aba_yt is not None:
+            # o navegador já entra na janela antes dela aparecer (e o YouTube já vai carregando): se ele só aparecesse
+            # no clique da aba, o Qt recriava a janela inteira na hora (ela sumia e "reabria")
+            self.abas.setCurrentWidget(self.aba_yt)
         esq = QWidget()
         le = QVBoxLayout(esq)
         le.setContentsMargins(8, 8, 2, 8)
@@ -1257,6 +1270,13 @@ class JanelaPrincipal(QMainWindow):
         self.statusBar().addWidget(QLabel(t("atalhos")))
         self.lb_status = QLabel()
         self.statusBar().addPermanentWidget(self.lb_status)
+
+    def showEvent(self, ev) -> None:
+        super().showEvent(ev)
+        if not getattr(self, "_ja_mostrou", False):
+            self._ja_mostrou = True
+            if self.aba_yt is not None:     # o navegador já foi desenhado uma vez: volta pra aba de busca
+                QTimer.singleShot(0, lambda: self.abas.setCurrentWidget(self.aba_busca))
 
     def _depois_de_abrir(self) -> None:
         logging.getLogger("furarte").info("navegador YouTube: %s · mpv: %s · ffmpeg: %s · yt-dlp: %s · deno: %s",

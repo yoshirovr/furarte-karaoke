@@ -33,6 +33,7 @@ SOBREPOSICAO = 0.25
 _lock_modelo = threading.Lock()
 _lock_sessao = threading.Lock()
 _sessao = None
+_sessao_gpu = False
 _SEM_JANELA = 0x08000000 if caminhos.WINDOWS else 0
 
 
@@ -96,7 +97,26 @@ def baixar_modelo(progresso: Callable[[float], None] = lambda p: None) -> None:
 
 
 # ------------------------------------------------------------ ONNX
-def _criar_sessao():
+_GPUS = ("DmlExecutionProvider", "CUDAExecutionProvider")   # DirectML = qualquer placa de vídeo no Windows
+
+
+def gpu_disponivel() -> bool:
+    """O app tem como usar a placa de vídeo na IA? (No Windows sim, pelo DirectML; no Linux não.)"""
+    if not disponivel():
+        return False
+    try:
+        import onnxruntime as ort
+        return any(p in ort.get_available_providers() for p in _GPUS)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _quer_gpu() -> bool:
+    from . import config
+    return bool(config.get("ia_gpu"))
+
+
+def _criar_sessao(gpu: bool):
     import onnxruntime as ort
     so = ort.SessionOptions()
     # deixa núcleos livres pro vídeo e pra interface (a separação roda enquanto alguém canta)
@@ -104,10 +124,10 @@ def _criar_sessao():
     so.inter_op_num_threads = 1
     disp = ort.get_available_providers()
     tentativas = []
-    if "DmlExecutionProvider" in disp:          # placa de vídeo no Windows (onnxruntime-directml)
-        tentativas.append(["DmlExecutionProvider", "CPUExecutionProvider"])
-    if "CUDAExecutionProvider" in disp:
-        tentativas.append(["CUDAExecutionProvider", "CPUExecutionProvider"])
+    if gpu:
+        so.enable_mem_pattern = False                         # exigido pelo DirectML
+        so.execution_mode = ort.ExecutionMode.ORT_SEQUENTIAL
+        tentativas += [[p, "CPUExecutionProvider"] for p in _GPUS if p in disp]
     tentativas.append(["CPUExecutionProvider"])
     erro = None
     for prov in tentativas:
@@ -115,17 +135,25 @@ def _criar_sessao():
             s = ort.InferenceSession(str(caminho_modelo()), sess_options=so, providers=prov)
             log.info("separação usando %s", s.get_providers()[0])
             return s
-        except Exception as e:     # noqa: BLE001
+        except Exception as e:     # noqa: BLE001  (driver velho, placa sem DirectX 12...: vai de processador)
             erro = e
             log.warning("separação: %s falhou: %s", prov[0], e)
     raise RuntimeError(f"não deu pra carregar o modelo: {erro}")
 
 
+def usando_gpu() -> bool:
+    """A última separação rodou na placa de vídeo?"""
+    return _sessao is not None and _sessao.get_providers()[0] in _GPUS
+
+
 def _sessao_onnx():
-    global _sessao
+    global _sessao, _sessao_gpu
+    gpu = _quer_gpu()
     with _lock_sessao:
-        if _sessao is None:
-            _sessao = _criar_sessao()
+        if _sessao is None or _sessao_gpu != gpu:     # mudou a opção nas Configurações: recria
+            _sessao = None
+            _sessao = _criar_sessao(gpu)
+            _sessao_gpu = gpu
         return _sessao
 
 

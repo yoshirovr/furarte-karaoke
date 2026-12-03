@@ -25,6 +25,7 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - **Tirar a voz**, escolhido na hora de adicionar:
   - **rápido (sem IA)**: um filtro tira na hora o que está no centro do som, onde quase sempre fica a voz. Não precisa esperar nada; em algumas músicas a voz só fica mais baixa. O botão **Voz guia** (V) desliga o filtro ao vivo.
   - **IA**: o app faz a versão sem voz depois de baixar (modelo MDX-Net do Ultimate Vocal Remover, roda no próprio PC; na primeira vez baixa o modelo, ~64 MB). A original continua guardada e o botão **Voz guia** (V) liga a voz de volta ao vivo. Enquanto a IA trabalha, a pessoa continua no topo da fila e a vez passa pro próximo que está pronto.
+    No Windows dá pra ligar a IA na placa de vídeo em **Configurações** (qualquer placa com DirectX 12): uma música de 5 min fica pronta em menos de 1 min, em vez de uns 3 no processador.
 - Aba **Biblioteca** com todas as músicas já baixadas e barra de pesquisa (ordem: mais cantadas, mais recentes ou A–Z).
 - **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv). Dois cliques numa música do histórico colocam ela na fila de novo, e dá pra mudar antes quem canta, o nome e o tom.
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · F12 = pânico.
@@ -76,6 +77,7 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - **Vocal removal**, chosen when adding a song:
   - **quick (no AI)**: a filter instantly removes whatever is in the center of the mix, where the vocals almost always are. No waiting; on some songs the vocals just get quieter. The **Guide vocals** button (V) turns the filter off live.
   - **AI**: the app makes a no-vocals version after downloading it (Ultimate Vocal Remover's MDX-Net model, running on your own PC; the model, ~64 MB, downloads the first time). The original is kept, and the **Guide vocals** button (V) brings the voice back live. While the AI works, that singer stays at the top of the queue and the next ready singer goes first.
+    On Windows you can run the AI on the graphics card in **Settings** (any DirectX 12 card): a 5-min song is ready in under 1 min instead of about 3 on the processor.
 - A **Library** tab with every downloaded song and a search bar (sort by most sung, newest or A–Z).
 - **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export. Double-click a song in the history to queue it again, after adjusting the singer, title and key.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · F12 = panic.
