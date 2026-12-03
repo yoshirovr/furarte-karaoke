@@ -18,6 +18,11 @@ import mpv  # noqa: E402
 
 _log = logging.getLogger("furarte")
 
+def _log_mpv(nivel: str, modulo: str, texto: str) -> None:   # roda na thread do mpv
+    _log.log(logging.ERROR if nivel in ("fatal", "error") else logging.WARNING,
+             "mpv [%s] %s", modulo, str(texto).rstrip())
+
+
 # ids de overlay do mpv (0..63)
 OV_MARCA, OV_CANTANDO, OV_PROXIMO, OV_TOM, OV_FILA = 1, 2, 3, 4, 5
 PAINEL_DUR = 0.75     # segundos da animação do painel dos próximos entrar/sair
@@ -204,9 +209,13 @@ class Tela2(QWidget):
             # o app roda pelo X11 (xcb); num desktop Wayland o mpv preferiria desenhar pelo Wayland, que não
             # entra na janela do app: ele abria uma janela própria na tela da interface. Força o X11 também.
             opts["gpu_context"] = "x11egl,x11,x11vk"
+        # avisos e erros do mpv vão pro furarte.log (sem isso, "não toca" não deixava pista nenhuma)
+        opts["log_handler"] = _log_mpv
+        opts["loglevel"] = "warn"
         try:
             self.mpv = mpv.MPV(**opts)
-        except Exception:  # noqa: BLE001 - mpv antigo que não aceita lista de contextos
+        except Exception as e:  # noqa: BLE001 - mpv antigo que não aceita lista de contextos
+            _log.warning("mpv não abriu com %s: %r", opts.get("gpu_context"), e)
             if not x11:
                 raise
             opts["gpu_context"] = "x11egl"
