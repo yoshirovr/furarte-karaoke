@@ -58,7 +58,7 @@ jobs:
       - name: Extrair
         run: chmod +x FurArteKaraoke-x86_64.AppImage && ./FurArteKaraoke-x86_64.AppImage --appimage-extract > /dev/null
       - name: Vídeo de teste
-        run: sudo apt-get install -y ffmpeg > /dev/null && ffmpeg -v error -y -f lavfi -i testsrc=size=640x360:rate=25 -f lavfi -i sine=f=440 -t 15 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest teste.mp4
+        run: sudo apt-get update -q > /dev/null && sudo apt-get install -y ffmpeg > /dev/null && ffmpeg -v error -y -f lavfi -i testsrc=size=640x360:rate=25 -f lavfi -i sine=f=440 -t 15 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest teste.mp4
       - name: Script do teste
         run: |
           cat > teste.sh <<'SH'
