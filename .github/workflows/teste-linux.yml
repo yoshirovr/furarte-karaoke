@@ -40,9 +40,12 @@ jobs:
             echo "== quiosque (caixas dentro da janela, laços aninhados) =="
             rm -rf /tmp/dados; mkdir -p /tmp/q
             timeout 200 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_quiosque.py /tmp/q tfhwXKd1W_o 2>&1 | grep -v "^js:" | grep -v "^qt\." | tail -n 50; echo "QUIOSQUE SAIU COM ${PIPESTATUS[0]}"
+            echo "== v1.0 (limpar fila, desfazer, nova noite) =="
+            rm -rf /tmp/dados; mkdir -p /tmp/v1
+            timeout 200 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_v100.py /tmp/v1 tfhwXKd1W_o 2>&1 | grep -v "^js:" | grep -v "^qt\." | tail -n 40; echo "V100 SAIU COM ${PIPESTATUS[0]}"
           ' | tee saida-fonte.txt
       - name: Resultado
-        run: grep -q "NOVA SAIU COM 0" saida-fonte.txt && grep -q "QUIOSQUE SAIU COM 0" saida-fonte.txt
+        run: grep -q "NOVA SAIU COM 0" saida-fonte.txt && grep -q "QUIOSQUE SAIU COM 0" saida-fonte.txt && grep -q "V100 SAIU COM 0" saida-fonte.txt
 
   testar:
     needs: appimage

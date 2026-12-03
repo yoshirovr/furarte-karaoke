@@ -148,6 +148,32 @@ class Fila(QObject):
         self.salvar()
         self.mudou.emit()
 
+    def limpar(self) -> list[Item]:
+        """Tira todas as músicas da fila (a que está tocando continua). Devolve o que saiu, pro Desfazer."""
+        tirados = list(self.itens)
+        if not tirados:
+            return []
+        self.itens = []
+        self._cancelados.update(i.id for i in tirados)
+        self.salvar()
+        self.mudou.emit()
+        return tirados
+
+    def restaurar(self, itens: list[Item]) -> None:
+        """Desfazer do limpar: as músicas voltam na frente de quem entrou depois, na mesma ordem."""
+        ids = {i.id for i in self.itens}
+        voltam = [i for i in itens if i.id not in ids]
+        for it in voltam:
+            self._cancelados.discard(it.id)
+        self.itens = voltam + self.itens
+        self.salvar()
+        self.mudou.emit()
+        for it in voltam:
+            if it.estado == "baixando":            # o download foi cancelado no limpar: começa de novo
+                self._garantir_download(it)
+        for vid in {it.video_id for it in voltam if it.estado == "separando"}:
+            self._marcar_pronto(vid)               # a IA também parou: volta a separar
+
     def reordenar(self, ids: list[str]) -> None:
         pos = {i: n for n, i in enumerate(ids)}
         self.itens.sort(key=lambda it: pos.get(it.id, 10_000))
@@ -257,8 +283,14 @@ class Fila(QObject):
                 linhas.append(f"{n}. {h['participante']} — {h['titulo']}")
             destino.write_text("\n".join(linhas) + "\n", encoding="utf-8")
 
-    def limpar_historico(self) -> None:
-        self.historico = []
+    def limpar_historico(self) -> list[dict]:
+        antigo, self.historico = self.historico, []
+        self._salvar_hist()
+        self.historico_mudou.emit()
+        return antigo
+
+    def restaurar_historico(self, antigo: list[dict]) -> None:
+        self.historico = antigo + self.historico
         self._salvar_hist()
         self.historico_mudou.emit()
 

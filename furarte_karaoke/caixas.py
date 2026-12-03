@@ -126,6 +126,17 @@ def perguntar(parent, texto: str, titulo: str = NOME) -> bool:
     return cx.clickedButton() is cx.button(QMessageBox.Yes)
 
 
+def escolher(parent, texto: str, botoes: list[str], titulo: str = NOME) -> int:
+    """Pergunta com botões próprios (+ Cancelar). Devolve o índice do botão ou -1."""
+    cx = _caixa(parent, QMessageBox.Question, titulo, texto, QMessageBox.NoButton)
+    bs = [cx.addButton(b, QMessageBox.AcceptRole) for b in botoes]
+    cx.addButton(QMessageBox.Cancel)
+    cx.setDefaultButton(cx.button(QMessageBox.Cancel))
+    executar(cx)
+    c = cx.clickedButton()
+    return next((n for n, b in enumerate(bs) if b is c), -1)
+
+
 def informar(parent, texto: str, titulo: str = NOME, aviso: bool = False) -> None:
     cx = _caixa(parent, QMessageBox.Warning if aviso else QMessageBox.Information, titulo, texto, QMessageBox.Ok)
     executar(cx)

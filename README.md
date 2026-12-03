@@ -33,8 +33,12 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - **Sincronia da letra**: se a letra aparece fora do tempo do canto, os botões **Letra atrasada / Letra adiantada** corrigem 0,05 s por clique, e fica salvo naquela música. Se for em todas (TV ou som com atraso), ajuste a sincronia do equipamento nas Configurações.
 - **Fila**: segure a alça **≡** e arraste, ou use ▲▼, pra mudar a ordem (no resto da linha o toque não arrasta sem querer); clique no tom pra mudar. Títulos longos quebram em até 2 linhas.
 - **Modo quiosque** (Configurações): tela cheia, as caixas abrem dentro da janela, nada abre o navegador ou as pastas do sistema e só dá pra fechar pelo botão **⏻ Sair**, que confirma e pede o PIN (opcional). Veja [Modo quiosque no Linux](#modo-quiosque-no-linux).
+- **Limpar fila / Nova noite** (Configurações, protegidos pelo PIN no quiosque): **Limpar fila** tira todas as músicas da fila (a que está tocando continua); **Nova noite** limpa a fila e o histórico de uma vez e oferece exportar o histórico antes. Os dois dão pra **desfazer** por 20 s numa faixa na janela principal.
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
+
+### Novidades da versão 1.0
+A 1.0 fecha tudo o que foi pedido nas noites de teste: modo quiosque com PIN, sincronia da letra, trava do tom, alça ≡ na fila, próximos na TV, contagem pra começar, IA na placa de vídeo e os botões **Limpar fila** e **Nova noite** com desfazer.
 
 ### Baixar
 Pegue a versão mais nova em **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:
@@ -106,8 +110,12 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - **Lyrics sync**: if the lyrics are off from the singing, the **Lyrics late / Lyrics early** buttons fix it 0.05 s per click, saved for that song. If it happens on every song (TV or sound system lag), set the equipment sync in Settings.
 - **Queue**: hold the **≡** handle and drag, or use ▲▼, to reorder (the rest of the row doesn't drag by accident); click the key to change it. Long titles wrap to up to 2 lines.
 - **Kiosk mode** (Settings): full screen, boxes open inside the window, nothing opens the system browser or folders and the app only closes through the **⏻ Exit** button, which asks to confirm and for the (optional) PIN. See [Kiosk mode on Linux](#kiosk-mode-on-linux).
+- **Clear queue / New night** (Settings, behind the PIN in kiosk mode): **Clear queue** removes every song from the queue (the one playing keeps going); **New night** clears the queue and tonight's history at once and offers to export the history first. Both can be **undone** for 20 s from a bar in the main window.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
+
+### What's new in 1.0
+1.0 wraps up everything asked for during the test nights: kiosk mode with PIN, lyrics sync, key lock, the ≡ queue handle, up next on TV, the start countdown, AI on the graphics card and the **Clear queue** and **New night** buttons with undo.
 
 ### Download
 Get the latest version from **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:

@@ -131,6 +131,20 @@ PT = {
     "pin_errado": "PIN errado, tente de novo.", "pin_diferente": "Não bateu com o primeiro, tente de novo.",
     "pin_curto": "Use de 4 a 8 números.", "pin_salvo": "PIN definido. Ele vale no modo quiosque.",
     "pin_tirado": "PIN tirado.",
+    "noite": "Noite:", "limpar_fila": "Limpar fila…", "nova_noite": "Nova noite…",
+    "limpar_fila_dica": "Tira todas as músicas da fila (a que está tocando continua).",
+    "nova_noite_dica": "Limpa a fila e o histórico da noite de uma vez (dá pra exportar o histórico antes).",
+    "desfazer_dica": "Limpar fila e Nova noite: dá pra desfazer na janela principal por 20 s depois de fechar aqui.",
+    "fila_ja_vazia": "A fila já está vazia.",
+    "limpar_fila_ok": "Tirar as {n} músicas da fila?\n\nA que está tocando agora continua. Dá pra desfazer por 20 s.",
+    "fila_limpa": "Fila limpa ({n} músicas)", "fila_limpa_curto": "Fila limpa",
+    "nova_noite_ok": "Começar uma nova noite?\n\nTira as {n} músicas da fila e apaga o histórico desta noite "
+                     "({h} cantadas). A biblioteca e as pessoas cadastradas ficam. Dá pra desfazer por 20 s.",
+    "nova_noite_exportar": "Exportar histórico e limpar", "nova_noite_sim": "Limpar",
+    "noite_nova": "Nova noite: fila ({n}) e histórico ({h}) limpos", "noite_nova_curto": "Nova noite",
+    "desfazer": "Desfazer", "desfazer_em": "some em {s} s", "desfeito": "Desfeito: voltou como estava.",
+    "sobre_novidades": "Versão 1.0: modo quiosque com PIN, sincronia da letra, trava do tom, alça ≡ na fila, "
+                       "Próximos na TV, voz guia e remoção de voz com IA, Nova noite com desfazer.",
     "atalhos": "Atalhos: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico",
 }
 
@@ -255,6 +269,20 @@ EN = {
     "pin_errado": "Wrong PIN, try again.", "pin_diferente": "It didn't match the first one, try again.",
     "pin_curto": "Use 4 to 8 digits.", "pin_salvo": "PIN set. It applies in kiosk mode.",
     "pin_tirado": "PIN removed.",
+    "noite": "Night:", "limpar_fila": "Clear queue…", "nova_noite": "New night…",
+    "limpar_fila_dica": "Removes every song from the queue (the one playing keeps going).",
+    "nova_noite_dica": "Clears the queue and tonight's history at once (you can export the history first).",
+    "desfazer_dica": "Clear queue and New night: you can undo it in the main window for 20 s after closing this.",
+    "fila_ja_vazia": "The queue is already empty.",
+    "limpar_fila_ok": "Remove the {n} songs from the queue?\n\nThe one playing now keeps going. You can undo it for 20 s.",
+    "fila_limpa": "Queue cleared ({n} songs)", "fila_limpa_curto": "Queue cleared",
+    "nova_noite_ok": "Start a new night?\n\nRemoves the {n} songs from the queue and clears tonight's history "
+                     "({h} sung). The library and saved people stay. You can undo it for 20 s.",
+    "nova_noite_exportar": "Export history and clear", "nova_noite_sim": "Clear",
+    "noite_nova": "New night: queue ({n}) and history ({h}) cleared", "noite_nova_curto": "New night",
+    "desfazer": "Undo", "desfazer_em": "goes away in {s} s", "desfeito": "Undone: back as it was.",
+    "sobre_novidades": "Version 1.0: kiosk mode with PIN, lyrics sync, key lock, ≡ queue handle, Up next on TV, "
+                       "guide vocals and AI vocal removal, New night with undo.",
     "atalhos": "Shortcuts: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic",
 }
 

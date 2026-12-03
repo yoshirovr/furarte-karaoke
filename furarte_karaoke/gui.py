@@ -875,11 +875,12 @@ class AbaHistorico(QWidget):
         if 0 <= linha < len(self.fila.historico) and self.fila.historico[linha].get("video_id"):
             self.cantar_de_novo.emit(dict(self.fila.historico[linha]))
 
-    def _exportar(self) -> None:
+    def _exportar(self) -> bool:
         nome = caixas.salvar_arquivo(self, t("exportar"), str(Path.home() / "setlist-furarte.txt"),
                                      t("exportar_filtro"))
         if nome:
             self.fila.exportar_historico(Path(nome))
+        return bool(nome)
 
     def _limpar(self) -> None:
         if caixas.perguntar(self, t("limpar_hist_ok")):
@@ -1073,6 +1074,20 @@ class DialogoConfig(QDialog):
             self.ck_ia_gpu.setToolTip(t("ia_gpu_nao"))
         for c in (self.ck_tada, self.ck_marca, self.ck_upd, self.ck_gpu, self.ck_ia_gpu):
             v.addWidget(c)
+        # a noite: limpar fila / nova noite (no quiosque ficam atrás do PIN das Configurações)
+        hn = QHBoxLayout()
+        self.b_limpar_fila = botao("🗑 " + t("limpar_fila"), dica=t("limpar_fila_dica"))
+        self.b_limpar_fila.clicked.connect(self._limpar_fila)
+        self.b_nova_noite = botao("🌙 " + t("nova_noite"), dica=t("nova_noite_dica"))
+        self.b_nova_noite.clicked.connect(self._nova_noite)
+        hn.addWidget(QLabel(f"<b>{t('noite')}</b>"))
+        hn.addWidget(self.b_limpar_fila)
+        hn.addWidget(self.b_nova_noite)
+        hn.addStretch(1)
+        v.addLayout(hn)
+        lb_dn = QLabel(t("desfazer_dica"))
+        lb_dn.setStyleSheet("color:#666; font-size:8pt;")
+        v.addWidget(lb_dn)
         # quiosque
         self.ck_quiosque = QCheckBox(t("quiosque"))
         self.ck_quiosque.setToolTip(t("quiosque_dica"))
@@ -1115,6 +1130,17 @@ class DialogoConfig(QDialog):
         bb.accepted.connect(self._salvar)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
+
+    def _limpar_fila(self) -> None:
+        if self.janela.limpar_fila(self):
+            self.b_limpar_fila.setText("✔ " + t("fila_limpa_curto"))
+            self.b_limpar_fila.setEnabled(False)
+
+    def _nova_noite(self) -> None:
+        if self.janela.nova_noite(self):
+            self.b_nova_noite.setText("✔ " + t("noite_nova_curto"))
+            self.b_nova_noite.setEnabled(False)
+            self.b_limpar_fila.setEnabled(False)
 
     def _info_pin(self) -> None:
         tem = caixas.tem_pin()
@@ -1212,6 +1238,11 @@ class JanelaPrincipal(QMainWindow):
         self._linhas: dict[str, tuple[QListWidgetItem, LinhaFila]] = {}
         self._novidade_atual: atualizacao.Novidade | None = None
         self._sair_ok = False                 # já confirmou o Sair (o closeEvent deixa fechar)
+        self._desf: tuple[list, list | None] | None = None   # o que o Limpar fila / Nova noite tirou
+        self._desf_texto, self._desf_seg = "", 0
+        self._timer_desf = QTimer(self)
+        self._timer_desf.setInterval(1000)
+        self._timer_desf.timeout.connect(self._tique_desfazer)
         caixas.registrar(self)
         self._montar()
         self.fila.mudou.connect(self._fila_mudou)
@@ -1281,6 +1312,23 @@ class JanelaPrincipal(QMainWindow):
         wl = QVBoxLayout(wrap)
         wl.setContentsMargins(8, 6, 8, 0)
         wl.addWidget(self.balao)
+        # "Fila limpa · Desfazer" (Limpar fila / Nova noite nas Configurações)
+        self.barra_desfazer = QFrame()
+        self.barra_desfazer.setObjectName("balao")
+        hd = QHBoxLayout(self.barra_desfazer)
+        hd.setContentsMargins(10, 6, 10, 6)
+        self.lb_desfazer = QLabel()
+        self.lb_desfazer.setStyleSheet("font-weight:bold;")
+        self.b_desfazer = botao("↶ " + t("desfazer"), "verde")
+        self.b_desfazer.clicked.connect(self._desfazer_limpeza)
+        b_dx = botao("✕")
+        b_dx.clicked.connect(self._fim_desfazer)
+        hd.addWidget(QLabel("🗑"))
+        hd.addWidget(self.lb_desfazer, 1)
+        hd.addWidget(self.b_desfazer)
+        hd.addWidget(b_dx)
+        self.barra_desfazer.hide()
+        wl.addWidget(self.barra_desfazer)
         vc.addWidget(wrap)
 
         split = QSplitter(Qt.Horizontal)
@@ -1983,8 +2031,68 @@ class JanelaPrincipal(QMainWindow):
     # ------------------------------------------------------------ fechar
     def _sobre(self) -> None:
         caixas.sobre(self, f"<h3>{NOME} by yoshirovr</h3><p>v{VERSAO}</p>"
+                           f"<p>{t('sobre_novidades')}</p>"
                            f"<p><a href='{SITE}'>{SITE}</a></p>"
                            "<p>GPL-3.0 · mpv · yt-dlp · FFmpeg · Qt</p>")
+
+    # ------------------------------------------------------------ limpar fila / nova noite (com desfazer)
+    def limpar_fila(self, parent=None) -> bool:
+        parent = parent or self
+        n = len(self.fila.itens)
+        if not n:
+            caixas.informar(parent, t("fila_ja_vazia"))
+            return False
+        if not caixas.perguntar(parent, t("limpar_fila_ok", n=n)):
+            return False
+        self._oferecer_desfazer(t("fila_limpa", n=n), self.fila.limpar(), None)
+        return True
+
+    def nova_noite(self, parent=None) -> bool:
+        parent = parent or self
+        n, h = len(self.fila.itens), len(self.fila.historico)
+        botoes = ([t("nova_noite_exportar")] if h else []) + [t("nova_noite_sim")]
+        i = caixas.escolher(parent, t("nova_noite_ok", n=n, h=h), botoes)
+        if i < 0:
+            return False
+        if h and i == 0 and not self.aba_hist._exportar():
+            return False
+        self._oferecer_desfazer(t("noite_nova", n=n, h=h), self.fila.limpar(), self.fila.limpar_historico())
+        return True
+
+    def _oferecer_desfazer(self, texto: str, itens: list, hist: list | None) -> None:
+        self._desf = (itens, hist)
+        self._desf_texto, self._desf_seg = texto, 20
+        self._mostrar_desfazer()
+        self.barra_desfazer.show()
+        self._timer_desf.start()
+
+    def _mostrar_desfazer(self) -> None:
+        self.lb_desfazer.setText(f"{self._desf_texto}  ·  {t('desfazer_em', s=self._desf_seg)}")
+
+    def _tique_desfazer(self) -> None:
+        # o tempo só corre com a janela livre (não conta enquanto as Configurações estão abertas)
+        if caixas.ativa() or QApplication.activeModalWidget() is not None:
+            return
+        self._desf_seg -= 1
+        if self._desf_seg <= 0:
+            self._fim_desfazer()
+        else:
+            self._mostrar_desfazer()
+
+    def _fim_desfazer(self) -> None:
+        self._timer_desf.stop()
+        self._desf = None
+        self.barra_desfazer.hide()
+
+    def _desfazer_limpeza(self) -> None:
+        if self._desf:
+            itens, hist = self._desf
+            if itens:
+                self.fila.restaurar(itens)
+            if hist:
+                self.fila.restaurar_historico(hist)
+            self.statusBar().showMessage("↶ " + t("desfeito"), 3500)
+        self._fim_desfazer()
 
     def abrir_config(self) -> None:
         if caixas.quiosque() and not caixas.pedir_pin(self):
