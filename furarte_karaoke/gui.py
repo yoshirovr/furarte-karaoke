@@ -4,20 +4,19 @@ from __future__ import annotations
 import logging
 import threading
 import time
-import webbrowser
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
-from PySide6.QtGui import (QTextLayout, QTextOption, QAction, QColor, QDesktopServices, QIcon, QImage, QKeySequence, QLinearGradient,
+from PySide6.QtGui import (QTextLayout, QTextOption, QAction, QColor, QIcon, QImage, QKeySequence, QLinearGradient,
                            QPainter, QPixmap)
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDoubleSpinBox, QApplication, QCheckBox, QComboBox, QCompleter, QDialog,
-                               QDialogButtonBox, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
-                               QHeaderView, QInputDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
-                               QMessageBox, QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
+                               QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
+                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                               QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import NOME, SITE, VERSAO, arte, atualizacao, caminhos, config, separacao, textos, ytdlp
+from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, separacao, textos, ytdlp
 from .biblioteca import Biblioteca
 from .fila import TOM_MAX, TOM_MIN, Fila, Item
 from .pessoas import chave
@@ -716,9 +715,9 @@ class AbaBiblioteca(QWidget):
         if not d:
             return
         if d["video_id"] == self._tocando_agora():
-            QMessageBox.information(self, NOME, t("bib_tocando"))
+            caixas.informar(self, t("bib_tocando"))
             return
-        if QMessageBox.question(self, NOME, t("bib_remover_ok", m=d["titulo"])) == QMessageBox.Yes:
+        if caixas.perguntar(self, t("bib_remover_ok", m=d["titulo"])):
             self.bib.remover(d["video_id"])
             self.atualizar()
 
@@ -798,11 +797,10 @@ class AbaPessoas(QWidget):
         self.b_renomear.setEnabled(tem)
 
     def _cadastrar(self) -> None:
-        nome, ok = QInputDialog.getText(self, t("pessoa_cadastrar"), t("pessoa_nome") + ":",
-                                        text=self.ed.text().strip())
+        nome, ok = caixas.pedir_texto(self, t("pessoa_cadastrar"), t("pessoa_nome") + ":", self.ed.text().strip())
         if ok and nome.strip():
             if self.pessoas.existe(nome):
-                QMessageBox.information(self, NOME, t("pessoa_ja_existe", nome=self.pessoas.nome_oficial(nome)))
+                caixas.informar(self, t("pessoa_ja_existe", nome=self.pessoas.nome_oficial(nome)))
                 return
             self.pessoas.cadastrar(nome)
             self.ed.clear()
@@ -811,18 +809,17 @@ class AbaPessoas(QWidget):
         antigo = self._selecionada()
         if not antigo:
             return
-        novo, ok = QInputDialog.getText(self, t("pessoa_renomear"), t("pessoa_nome") + ":", text=antigo)
+        novo, ok = caixas.pedir_texto(self, t("pessoa_renomear"), t("pessoa_nome") + ":", antigo)
         if not ok or not novo.strip() or novo.strip() == antigo:
             return
         if self.pessoas.existe(novo) and chave(novo) != chave(antigo):
-            if QMessageBox.question(self, NOME, t("pessoa_juntar", a=antigo,
-                                                  b=self.pessoas.nome_oficial(novo))) != QMessageBox.Yes:
+            if not caixas.perguntar(self, t("pessoa_juntar", a=antigo, b=self.pessoas.nome_oficial(novo))):
                 return
         self.fila.renomear_pessoa(antigo, novo)
 
     def _apagar(self) -> None:
         nome = self._selecionada()
-        if nome and QMessageBox.question(self, NOME, t("pessoa_apagar_ok", nome=nome)) == QMessageBox.Yes:
+        if nome and caixas.perguntar(self, t("pessoa_apagar_ok", nome=nome)):
             self.pessoas.remover(nome)
 
 
@@ -879,13 +876,13 @@ class AbaHistorico(QWidget):
             self.cantar_de_novo.emit(dict(self.fila.historico[linha]))
 
     def _exportar(self) -> None:
-        nome, _ = QFileDialog.getSaveFileName(self, t("exportar"), str(Path.home() / "setlist-furarte.txt"),
-                                              t("exportar_filtro"))
+        nome = caixas.salvar_arquivo(self, t("exportar"), str(Path.home() / "setlist-furarte.txt"),
+                                     t("exportar_filtro"))
         if nome:
             self.fila.exportar_historico(Path(nome))
 
     def _limpar(self) -> None:
-        if QMessageBox.question(self, NOME, t("limpar_hist_ok")) == QMessageBox.Yes:
+        if caixas.perguntar(self, t("limpar_hist_ok")):
             self.fila.limpar_historico()
 
 
@@ -899,24 +896,32 @@ class LinhaFila(QWidget):
         g.setContentsMargins(6, 4, 6, 4)
         g.setHorizontalSpacing(8)
         g.setVerticalSpacing(1)
+        # alça ≡: arrastar a linha só por ela (no resto da linha o toque/clique não arrasta sem querer)
+        self.alca = QLabel("≡")
+        self.alca.setAlignment(Qt.AlignCenter)
+        self.alca.setFixedWidth(26)
+        self.alca.setCursor(Qt.OpenHandCursor)
+        self.alca.setToolTip(t("alca_dica"))
+        self.alca.setStyleSheet("font-size:20pt; font-weight:bold; color:#7A8BB0;")
+        g.addWidget(self.alca, 0, 0, 2, 1)
         num = QLabel(str(n))
         num.setStyleSheet("font-size:15pt; font-weight:bold; color:#6B63C9; min-width:22px;")
         num.setAlignment(Qt.AlignCenter)
-        g.addWidget(num, 0, 0, 2, 1)
+        g.addWidget(num, 0, 1, 2, 1)
         self.ao_altura = None          # a janela ajusta a altura da linha quando o título quebra
         self.lb_nome = RotuloLinhas(1)
         self.lb_nome.setStyleSheet("font-weight:bold; font-size:11pt; color:#D2642F; font-style:italic;")
         self.lb_musica = RotuloLinhas(2, lambda: self.ao_altura and self.ao_altura())
         self.lb_musica.setStyleSheet("color:#10307A;")
-        g.addWidget(self.lb_nome, 0, 1)
-        g.addWidget(self.lb_musica, 1, 1)
+        g.addWidget(self.lb_nome, 0, 2)
+        g.addWidget(self.lb_musica, 1, 2)
         self.barra = QProgressBar()
         self.barra.setFixedWidth(90)
         self.barra.setRange(0, 100)
         self.estado = QLabel()
         self.estado.setStyleSheet("font-size:8pt;")
-        g.addWidget(self.barra, 0, 2)
-        g.addWidget(self.estado, 1, 2)
+        g.addWidget(self.barra, 0, 3)
+        g.addWidget(self.estado, 1, 3)
         # tom só mostra (muda clicando ou em ⋮ → Editar); os botões da linha são subir/descer
         self.lb_tom = QToolButton()
         self.lb_tom.setAutoRaise(True)
@@ -930,9 +935,9 @@ class LinhaFila(QWidget):
             b.setFixedWidth(34)
         b_sobe.clicked.connect(lambda: janela.fila.mover(self.item_id, -1))
         b_desce.clicked.connect(lambda: janela.fila.mover(self.item_id, +1))
-        g.addWidget(self.lb_tom, 0, 3, 2, 1)
-        g.addWidget(b_sobe, 0, 4, 2, 1)
-        g.addWidget(b_desce, 0, 5, 2, 1)
+        g.addWidget(self.lb_tom, 0, 4, 2, 1)
+        g.addWidget(b_sobe, 0, 5, 2, 1)
+        g.addWidget(b_desce, 0, 6, 2, 1)
         menu = QToolButton()
         menu.setText("⋮")
         menu.setPopupMode(QToolButton.InstantPopup)
@@ -942,9 +947,22 @@ class LinhaFila(QWidget):
         m.addSeparator()
         m.addAction("✖ " + t("remover"), lambda: janela.fila.remover(self.item_id))
         menu.setMenu(m)
-        g.addWidget(menu, 0, 6, 2, 1)
-        g.setColumnStretch(1, 1)
+        g.addWidget(menu, 0, 7, 2, 1)
+        g.setColumnStretch(2, 1)
         self.atualizar(item)
+
+    def _na_alca(self, ev) -> bool:
+        return self.alca.geometry().adjusted(-4, -6, 4, 6).contains(ev.position().toPoint())
+
+    def mousePressEvent(self, ev) -> None:
+        if self._na_alca(ev):
+            ev.ignore()     # passa pra lista, que começa a arrastar
+        else:
+            ev.accept()     # segura aqui: não arrasta
+
+    def mouseDoubleClickEvent(self, ev) -> None:
+        ev.accept()
+        self.janela.editar_item(self.item_id)
 
     def event(self, ev) -> bool:
         # o tamanho pedido mudou (título quebrou, fonte do estilo chegou): a janela confere a altura do item
@@ -1055,6 +1073,25 @@ class DialogoConfig(QDialog):
             self.ck_ia_gpu.setToolTip(t("ia_gpu_nao"))
         for c in (self.ck_tada, self.ck_marca, self.ck_upd, self.ck_gpu, self.ck_ia_gpu):
             v.addWidget(c)
+        # quiosque
+        self.ck_quiosque = QCheckBox(t("quiosque"))
+        self.ck_quiosque.setToolTip(t("quiosque_dica"))
+        self.ck_quiosque.setChecked(bool(config.get("quiosque")))
+        v.addWidget(self.ck_quiosque)
+        hp = QHBoxLayout()
+        hp.setContentsMargins(22, 0, 0, 0)
+        hp.addWidget(QLabel(t("pin") + ":"))
+        self.lb_pin = QLabel()
+        hp.addWidget(self.lb_pin)
+        self.b_pin = botao(t("pin_definir"), dica=t("pin_dica"))
+        self.b_pin.clicked.connect(self._definir_pin)
+        self.b_pin_tirar = botao(t("pin_tirar"))
+        self.b_pin_tirar.clicked.connect(self._tirar_pin)
+        hp.addWidget(self.b_pin)
+        hp.addWidget(self.b_pin_tirar)
+        hp.addStretch(1)
+        v.addLayout(hp)
+        self._info_pin()
         # biblioteca
         gb = QFrame()
         gl = QVBoxLayout(gb)
@@ -1067,6 +1104,8 @@ class DialogoConfig(QDialog):
             b = botao(txt)
             b.clicked.connect(fn)
             hb.addWidget(b)
+            if fn == self._abrir:
+                b.setEnabled(not caixas.quiosque())   # o gerenciador de arquivos ficaria preso por cima
         hb.addStretch(1)
         gl.addLayout(hb)
         v.addWidget(QLabel(f"<b>{t('biblioteca')}</b>"))
@@ -1077,16 +1116,31 @@ class DialogoConfig(QDialog):
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
 
+    def _info_pin(self) -> None:
+        tem = caixas.tem_pin()
+        self.lb_pin.setText(t("pin_com") if tem else t("pin_sem"))
+        self.b_pin_tirar.setEnabled(tem)
+
+    def _definir_pin(self) -> None:
+        if caixas.definir_pin(self):
+            caixas.informar(self, t("pin_salvo"))
+        self._info_pin()
+
+    def _tirar_pin(self) -> None:
+        config.set("pin_hash", "")
+        self._info_pin()
+        caixas.informar(self, t("pin_tirado"))
+
     def _info_bib(self) -> None:
         b = self.janela.bib
         tam = b.tamanho_bytes() / 1e9
         self.lb_bib.setText(f"{b.pasta}\n{len(b.itens)} · {tam:.2f} GB")
 
     def _abrir(self) -> None:
-        QDesktopServices.openUrl(QUrl.fromLocalFile(str(self.janela.bib.pasta)))
+        caixas.abrir_link(str(self.janela.bib.pasta))
 
     def _mudar(self) -> None:
-        d = QFileDialog.getExistingDirectory(self, t("mudar_pasta"), str(self.janela.bib.pasta))
+        d = caixas.escolher_pasta(self, t("mudar_pasta"), str(self.janela.bib.pasta))
         if d:
             self.janela.bib.mover_para(Path(d))
             config.set("pasta_biblioteca", d)
@@ -1095,7 +1149,7 @@ class DialogoConfig(QDialog):
 
     def _limpar(self) -> None:
         tam = f"{self.janela.bib.tamanho_bytes() / 1e9:.2f} GB"
-        if QMessageBox.question(self, NOME, t("limpar_bib_ok", tam=tam)) == QMessageBox.Yes:
+        if caixas.perguntar(self, t("limpar_bib_ok", tam=tam)):
             self.janela.bib.limpar()
             self._info_bib()
             self.janela.aba_bib.atualizar()
@@ -1103,7 +1157,7 @@ class DialogoConfig(QDialog):
     def _salvar(self) -> None:
         if self.cb_idioma.currentData() != config.get("idioma"):
             config.set("idioma", self.cb_idioma.currentData())
-            QMessageBox.information(self, NOME, t("reiniciar_idioma"))
+            caixas.informar(self, t("reiniciar_idioma"))
         tela_antes = config.get("tela_karaoke")
         config.set("tela_karaoke", self.cb_tela.currentData())
         if self.cb_audio.currentData() != config.get("audio_device"):
@@ -1123,12 +1177,18 @@ class DialogoConfig(QDialog):
         config.set("verificar_updates", self.ck_upd.isChecked())
         if self.ck_gpu.isChecked() != bool(config.get("navegador_sem_gpu")):
             config.set("navegador_sem_gpu", self.ck_gpu.isChecked())
-            QMessageBox.information(self, NOME, t("sem_gpu_reiniciar"))
+            caixas.informar(self, t("sem_gpu_reiniciar"))
         if self.ck_ia_gpu.isEnabled():
             config.set("ia_gpu", self.ck_ia_gpu.isChecked())   # vale já na próxima música
         if tela_antes != self.cb_tela.currentData():
             self.janela.tela2.posicionar(self.janela.screen())
+        ligou = self.ck_quiosque.isChecked() and not config.get("quiosque")
+        if self.ck_quiosque.isChecked() != bool(config.get("quiosque")):
+            config.set("quiosque", self.ck_quiosque.isChecked())
+            self.janela.aplicar_quiosque()
         self.accept()
+        if ligou:   # depois de fechar esta caixa (senão o aviso ficaria embaixo dela)
+            QTimer.singleShot(0, lambda: caixas.informar(self.janela, t("quiosque_ligou")))
 
 
 # ---------------------------------------------------------------- janela principal
@@ -1151,6 +1211,8 @@ class JanelaPrincipal(QMainWindow):
         self._pulados: set[str] = set()       # quem esperava a IA quando o próximo foi chamado
         self._linhas: dict[str, tuple[QListWidgetItem, LinhaFila]] = {}
         self._novidade_atual: atualizacao.Novidade | None = None
+        self._sair_ok = False                 # já confirmou o Sair (o closeEvent deixa fechar)
+        caixas.registrar(self)
         self._montar()
         self.fila.mudou.connect(self._fila_mudou)
         self.fila.item_mudou.connect(self._item_mudou)
@@ -1184,11 +1246,15 @@ class JanelaPrincipal(QMainWindow):
         vc.setSpacing(0)
         self.cab = Cabecalho()
         b_conf = botao("⚙ " + t("config"))
-        b_conf.clicked.connect(lambda: DialogoConfig(self).exec())
+        b_conf.clicked.connect(self.abrir_config)
         b_sobre = botao("? " + t("sobre"))
         b_sobre.clicked.connect(self._sobre)
+        self.b_sair = botao(t("sair"), "panico", t("sair_dica"))
+        self.b_sair.clicked.connect(self.sair)
+        self.b_sair.setVisible(caixas.quiosque())
         self.cab.botoes.addWidget(b_conf)
         self.cab.botoes.addWidget(b_sobre)
+        self.cab.botoes.addWidget(self.b_sair)
         vc.addWidget(self.cab)
 
         # balão de atualização
@@ -1201,7 +1267,8 @@ class JanelaPrincipal(QMainWindow):
         self.b_upd = botao("⬇ " + t("update_agora"), "verde")
         self.b_upd.clicked.connect(self._atualizar_app)
         b_nov = botao(t("update_novidades"))
-        b_nov.clicked.connect(lambda: self._novidade_atual and webbrowser.open(self._novidade_atual.pagina))
+        b_nov.clicked.connect(lambda: self._novidade_atual and caixas.abrir_link(self._novidade_atual.pagina))
+        self.b_nov = b_nov
         b_dep = botao(t("update_depois"))
         b_dep.clicked.connect(self.balao.hide)
         hb.addWidget(QLabel("ℹ"))
@@ -1450,7 +1517,7 @@ class JanelaPrincipal(QMainWindow):
     def pedir_adicionar(self, video_id: str, titulo: str, canal: str, duracao: int,
                         nome: str = "", tom: int = 0, modo_voz: str | None = None) -> None:
         dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo, nome=nome, tom=tom, modo_voz=modo_voz)
-        if dlg.exec() == QDialog.Accepted:
+        if caixas.executar(dlg) == QDialog.Accepted:
             v = dlg.valores()
             self.fila.adicionar(Item(video_id=video_id, titulo=v["titulo"] or titulo, participante=v["participante"],
                                      canal=canal, duracao=duracao, tom=v["tom"], sem_voz=v["sem_voz"],
@@ -1470,7 +1537,7 @@ class JanelaPrincipal(QMainWindow):
         if not it:
             return
         dlg = DialogoItem(self, self.fila, self.minis, it.video_id, it.titulo, item=it)
-        if dlg.exec() == QDialog.Accepted:
+        if caixas.executar(dlg) == QDialog.Accepted:
             self.fila.editar(item_id, **dlg.valores())
             if self.fila.atual and self.fila.atual.id == item_id:
                 self.tela2.set_tom(it.tom)
@@ -1837,6 +1904,8 @@ class JanelaPrincipal(QMainWindow):
         if k == Qt.Key_F12:
             self.panico(not self.tela2.panico)
             return True
+        if caixas.ativa():   # tem caixa aberta dentro da janela (quiosque): as teclas são dela
+            return False
         # o foco na página do YouTube: as teclas são da página (e não pega o widget de dentro do navegador,
         # que é do Chromium e derruba o PySide; hasFocus segue o "focus proxy" sem passar ele pro Python)
         if self.aba_yt is not None and self.aba_yt.view.hasFocus():
@@ -1888,8 +1957,8 @@ class JanelaPrincipal(QMainWindow):
         if not nov:
             return
         if atualizacao.modo() == "fonte":
-            QMessageBox.information(self, NOME, t("update_fonte"))
-            webbrowser.open(nov.pagina)
+            caixas.informar(self, t("update_fonte"))
+            caixas.abrir_link(nov.pagina)
             return
         self.b_upd.setEnabled(False)
 
@@ -1913,22 +1982,53 @@ class JanelaPrincipal(QMainWindow):
 
     # ------------------------------------------------------------ fechar
     def _sobre(self) -> None:
-        QMessageBox.about(self, NOME,
-                          f"<h3>{NOME} by yoshirovr</h3><p>v{VERSAO}</p>"
-                          f"<p><a href='{SITE}'>{SITE}</a></p>"
-                          "<p>GPL-3.0 · mpv · yt-dlp · FFmpeg · Qt</p>")
+        caixas.sobre(self, f"<h3>{NOME} by yoshirovr</h3><p>v{VERSAO}</p>"
+                           f"<p><a href='{SITE}'>{SITE}</a></p>"
+                           "<p>GPL-3.0 · mpv · yt-dlp · FFmpeg · Qt</p>")
+
+    def abrir_config(self) -> None:
+        if caixas.quiosque() and not caixas.pedir_pin(self):
+            return
+        caixas.executar(DialogoConfig(self))
+
+    def aplicar_quiosque(self) -> None:
+        """Liga/desliga o modo quiosque na hora (tela cheia, botão Sair, sem links pra fora)."""
+        q = caixas.quiosque()
+        self.b_sair.setVisible(q)
+        self.b_nov.setVisible(not q)
+        if q:
+            self.showFullScreen()
+        elif self.isFullScreen():
+            self.showNormal()
+
+    def sair(self) -> None:
+        """Botão ⏻ Sair (e Alt+F4 no quiosque): confirma e pede o PIN."""
+        if caixas.ativa():
+            return
+        if not caixas.perguntar(self, t("sair_ok_quiosque" if caixas.quiosque() else "sair_ok")):
+            return
+        if caixas.quiosque() and not caixas.pedir_pin(self):
+            return
+        self._sair_ok = True
+        self.close()
 
     def _fechar_de_vez(self) -> None:
-        config.set("geometria", bytes(self.saveGeometry()).hex())
+        if not caixas.quiosque():   # no quiosque a janela é tela cheia: não guarda isso como tamanho
+            config.set("geometria", bytes(self.saveGeometry()).hex())
         self.fila.salvar()
         self.tela2._pode_fechar = True
         self.tela2.encerrar()
         self.tela2.close()
 
     def closeEvent(self, ev) -> None:
-        if self.tela2.tocando and QMessageBox.question(self, NOME, t("sair_ok")) != QMessageBox.Yes:
-            ev.ignore()
-            return
+        if not self._sair_ok:
+            if caixas.quiosque():   # Alt+F4 / fechar a janela: passa pelo mesmo Sair (confirma + PIN)
+                ev.ignore()
+                QTimer.singleShot(0, self.sair)
+                return
+            if self.tela2.tocando and not caixas.perguntar(self, t("sair_ok")):
+                ev.ignore()
+                return
         self._fechar_de_vez()
         ev.accept()
         QApplication.instance().exit(0)

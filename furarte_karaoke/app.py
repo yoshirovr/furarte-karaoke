@@ -172,10 +172,11 @@ def _avisar_queda(caiu: str) -> None:
     caixa = QMessageBox(QMessageBox.Warning, t("caiu_titulo"),
                         t("caiu_navegador" if caiu == "navegador" else "caiu_texto") + "\n\n"
                         + t("caiu_logs", pasta=str(pasta)))
-    b_pasta = caixa.addButton(t("caiu_abrir_pasta"), QMessageBox.ActionRole)
+    from . import caixas
+    b_pasta = None if caixas.quiosque() else caixa.addButton(t("caiu_abrir_pasta"), QMessageBox.ActionRole)
     caixa.addButton(QMessageBox.Ok)
-    caixa.exec()
-    if caixa.clickedButton() is b_pasta:
+    caixas.executar(caixa)
+    if b_pasta is not None and caixa.clickedButton() is b_pasta:
         QDesktopServices.openUrl(QUrl.fromLocalFile(str(pasta)))
 
 
@@ -195,6 +196,8 @@ def sair(rc: int) -> int:
 
 def main() -> int:
     _log()
+    if "--sem-pin" in sys.argv:   # esqueceu o PIN do quiosque: abre uma vez assim e define outro
+        config.set("pin_hash", "")
     caiu = _navegador_seguro()
     definir_idioma(config.get("idioma") or "")
     QApplication.setAttribute(Qt.AA_ShareOpenGLContexts)   # exigido pelo QtWebEngine
@@ -221,7 +224,10 @@ def main() -> int:
         logging.getLogger("furarte").exception("não abriu a janela")
         QMessageBox.critical(None, t("erro"), traceback.format_exc())
         return 1
-    janela.show()
+    if config.get("quiosque"):
+        janela.aplicar_quiosque()   # tela cheia
+    else:
+        janela.show()
     if caiu:
         _avisar_queda(caiu)
     rc = app.exec()

@@ -94,11 +94,11 @@ QHeaderView::section {
 }
 
 /* ---------- campos ---------- */
-QLineEdit, QComboBox, QSpinBox {
+QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     background: white; border: 1px solid #7F9DB9; padding: 4px 6px; border-radius: 0px; min-height: 18px;
     selection-background-color: #316AC5;
 }
-QLineEdit:focus, QComboBox:focus, QSpinBox:focus { border: 1px solid #F8B33A; }
+QLineEdit:focus, QComboBox:focus, QSpinBox:focus, QDoubleSpinBox:focus { border: 1px solid #F8B33A; }
 QComboBox::drop-down { width: 18px; border: none;
     background: qlineargradient(x1:0,y1:0,x2:0,y2:1, stop:0 #C1D3FB, stop:1 #91B0F0); }
 QComboBox QAbstractItemView { background: white; selection-background-color: #316AC5; }

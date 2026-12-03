@@ -56,7 +56,7 @@ PT = {
     "comecar_em": "Começar ({n})", "arte_comeca_em": "Começa em {n}",
     "aviso_ia": "A IA ainda está tirando a voz da música de {nomes}. A vez passa pro próximo que está pronto.",
     "esperando_ia_botao": "Esperando a IA…",
-    "remover": "Remover", "editar": "Editar…", "subir": "Subir", "descer": "Descer", "tentar_de_novo": "Tentar de novo",
+    "remover": "Remover", "editar": "Editar…", "subir": "Subir", "alca_dica": "Segure aqui e arraste pra mudar a ordem", "descer": "Descer", "tentar_de_novo": "Tentar de novo",
     "anunciando": "Anunciando: {nome}", "tocando_internet": "Tocando direto da internet (ainda não terminou de baixar)",
     # adicionar
     "add_titulo": "Adicionar à fila", "participante": "Quem vai cantar", "musica": "Música",
@@ -114,6 +114,23 @@ PT = {
     "deps_linux": "Instale o mpv e o ffmpeg pelo gerenciador de pacotes. Ex.: sudo apt install libmpv2 ffmpeg",
     "erro": "Ops", "sobre": "Sobre",
     "sair_ok": "Fechar o FurArte Karaokê? A fila fica salva.",
+    "sair": "⏻ Sair", "sair_dica": "Fecha o FurArte Karaokê (pede confirmação e o PIN, se tiver).",
+    "sair_ok_quiosque": "Fechar o FurArte Karaokê?\n\nA fila e o histórico da noite ficam salvos. "
+                        "Num quiosque (cage), fechar o app volta pra tela de login.",
+    "quiosque": "Modo quiosque (tela cheia, botão Sair, sem abrir outras janelas)",
+    "quiosque_dica": "Pro computador que só roda o karaokê (ex.: Linux com cage). A janela fica em tela cheia, as "
+                     "caixas abrem dentro dela, nada abre o navegador ou as pastas do sistema e só dá pra fechar "
+                     "pelo botão ⏻ Sair.",
+    "quiosque_ligou": "Modo quiosque ligado.\n\nA janela fica em tela cheia e pra fechar o app use o botão "
+                      "⏻ Sair, lá em cima. Se definir um PIN, ele é pedido pra sair e pra abrir as Configurações.",
+    "pin": "PIN do quiosque", "pin_sem": "sem PIN", "pin_com": "PIN definido ✔",
+    "pin_definir": "Definir PIN…", "pin_tirar": "Tirar PIN",
+    "pin_dica": "Pedido no modo quiosque pra sair e pra abrir as Configurações. Esqueceu? Abra o app com "
+                "--sem-pin (veja o README).",
+    "pin_digite": "Digite o PIN", "pin_novo": "Novo PIN (4 a 8 números)", "pin_repita": "Repita o novo PIN",
+    "pin_errado": "PIN errado, tente de novo.", "pin_diferente": "Não bateu com o primeiro, tente de novo.",
+    "pin_curto": "Use de 4 a 8 números.", "pin_salvo": "PIN definido. Ele vale no modo quiosque.",
+    "pin_tirado": "PIN tirado.",
     "atalhos": "Atalhos: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico",
 }
 
@@ -168,7 +185,7 @@ EN = {
     "comecar_em": "Start ({n})", "arte_comeca_em": "Starts in {n}",
     "aviso_ia": "The AI is still removing the vocals from {nomes}'s song. The next ready singer goes first.",
     "esperando_ia_botao": "Waiting for the AI…",
-    "remover": "Remove", "editar": "Edit…", "subir": "Move up", "descer": "Move down", "tentar_de_novo": "Try again",
+    "remover": "Remove", "editar": "Edit…", "subir": "Move up", "alca_dica": "Hold here and drag to reorder", "descer": "Move down", "tentar_de_novo": "Try again",
     "anunciando": "Announcing: {nome}", "tocando_internet": "Playing straight from the internet (download not finished)",
     "add_titulo": "Add to queue", "participante": "Who's singing", "musica": "Song",
     "ja_tem": "{nome} already has {n} song(s) in the queue.", "nome_vazio": "Type the singer's name.",
@@ -221,6 +238,23 @@ EN = {
     "deps_linux": "Install mpv and ffmpeg with your package manager, e.g. sudo apt install libmpv2 ffmpeg",
     "erro": "Oops", "sobre": "About",
     "sair_ok": "Close FurArte Karaokê? The queue stays saved.",
+    "sair": "⏻ Exit", "sair_dica": "Closes FurArte Karaokê (asks to confirm, and the PIN if there is one).",
+    "sair_ok_quiosque": "Close FurArte Karaokê?\n\nThe queue and tonight's history stay saved. "
+                        "In a kiosk (cage), closing the app goes back to the login screen.",
+    "quiosque": "Kiosk mode (full screen, Exit button, no other windows)",
+    "quiosque_dica": "For a computer that only runs the karaoke (e.g. Linux with cage). The window goes full screen, "
+                     "boxes open inside it, nothing opens the system browser or folders and the app only closes "
+                     "through the ⏻ Exit button.",
+    "quiosque_ligou": "Kiosk mode on.\n\nThe window stays full screen; to close the app use the ⏻ Exit button "
+                      "at the top. If you set a PIN, it is asked to exit and to open Settings.",
+    "pin": "Kiosk PIN", "pin_sem": "no PIN", "pin_com": "PIN set ✔",
+    "pin_definir": "Set PIN…", "pin_tirar": "Remove PIN",
+    "pin_dica": "Asked in kiosk mode to exit and to open Settings. Forgot it? Start the app with --sem-pin "
+                "(see the README).",
+    "pin_digite": "Type the PIN", "pin_novo": "New PIN (4 to 8 digits)", "pin_repita": "Repeat the new PIN",
+    "pin_errado": "Wrong PIN, try again.", "pin_diferente": "It didn't match the first one, try again.",
+    "pin_curto": "Use 4 to 8 digits.", "pin_salvo": "PIN set. It applies in kiosk mode.",
+    "pin_tirado": "PIN removed.",
     "atalhos": "Shortcuts: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic",
 }
 

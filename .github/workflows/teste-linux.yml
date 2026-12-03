@@ -37,9 +37,12 @@ jobs:
             rm -rf /tmp/dados
             echo "== esta versão =="
             timeout 150 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_atalhos.py 2>&1 | grep -v "^js:" | tail -n 40; echo "NOVA SAIU COM ${PIPESTATUS[0]}"
+            echo "== quiosque (caixas dentro da janela, laços aninhados) =="
+            rm -rf /tmp/dados; mkdir -p /tmp/q
+            timeout 200 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_quiosque.py /tmp/q tfhwXKd1W_o 2>&1 | grep -v "^js:" | grep -v "^qt\." | tail -n 50; echo "QUIOSQUE SAIU COM ${PIPESTATUS[0]}"
           ' | tee saida-fonte.txt
       - name: Resultado
-        run: grep -q "NOVA SAIU COM 0" saida-fonte.txt
+        run: grep -q "NOVA SAIU COM 0" saida-fonte.txt && grep -q "QUIOSQUE SAIU COM 0" saida-fonte.txt
 
   testar:
     needs: appimage

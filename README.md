@@ -31,7 +31,8 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - **Próximos na TV**: o vídeo encolhe um pouco e a lista dos próximos a cantar entra pela direita, com animação. Sozinha ela aparece só no começo de cada música (tempo nas Configurações); o botão **📋 Próximos na TV** (ou a tecla P) deixa ela fixa o tempo todo.
 - **Trava do tom**: a música que está tocando começa com o tom travado (🔒 **Liberar tom** no painel Agora), pra ninguém mudar sem querer. Trava de novo sozinha a cada música.
 - **Sincronia da letra**: se a letra aparece fora do tempo do canto, os botões **Letra atrasada / Letra adiantada** corrigem 0,05 s por clique, e fica salvo naquela música. Se for em todas (TV ou som com atraso), ajuste a sincronia do equipamento nas Configurações.
-- **Fila**: arraste ou use ▲▼ pra mudar a ordem; clique no tom pra mudar. Títulos longos quebram em até 2 linhas.
+- **Fila**: segure a alça **≡** e arraste, ou use ▲▼, pra mudar a ordem (no resto da linha o toque não arrasta sem querer); clique no tom pra mudar. Títulos longos quebram em até 2 linhas.
+- **Modo quiosque** (Configurações): tela cheia, as caixas abrem dentro da janela, nada abre o navegador ou as pastas do sistema e só dá pra fechar pelo botão **⏻ Sair**, que confirma e pede o PIN (opcional). Veja [Modo quiosque no Linux](#modo-quiosque-no-linux).
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
 
@@ -47,6 +48,22 @@ Pegue a versão mais nova em **[Releases](https://github.com/yoshirovr/furarte-k
 2. Busque a música, clique em **Adicionar à fila** e digite o nome.
 3. **Chamar próximo** mostra o cartaz na TV. Quando a pessoa estiver com o microfone, clique em **Começar**.
 4. Quando a música acaba, o cartaz do próximo aparece sozinho, e o app espera você clicar em **Começar** de novo.
+
+### Modo quiosque no Linux
+Pra um computador que só roda o karaokê, sem área de trabalho, usando o [cage](https://github.com/cage-kiosk/cage):
+1. Abra o app normalmente uma vez, ligue **Modo quiosque** em ⚙ Configurações e, se quiser, defina um **PIN** (pedido pra sair e pra abrir as Configurações).
+2. Instale o cage (`sudo apt install cage` / `sudo dnf install cage` / `sudo pacman -S cage`) e teste: `cage -- ~/FurArteKaraoke-x86_64.AppImage`. O app roda pelo XWayland (vem junto com o cage na maioria das distros). Quando o app fecha, o cage fecha junto.
+3. Pra ligar o computador direto no karaokê: crie um usuário só pra isso, ligue o login automático dele no tty1 (`sudo systemctl edit getty@tty1` com as linhas `[Service]`, `ExecStart=` e `ExecStart=-/sbin/agetty --autologin USUARIO --noclear %I $TERM`) e ponha no fim do `~/.bash_profile` desse usuário:
+   ```
+   if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+       exec cage -- ~/FurArteKaraoke-x86_64.AppImage
+   fi
+   ```
+   Com o login automático, depois do **⏻ Sair** o app abre de novo sozinho. Pra mexer no sistema, use **Ctrl+Alt+F3** (outro terminal).
+4. **Duas telas**: o app precisa ver o monitor do operador e a TV como telas separadas. Algumas versões do cage juntam tudo numa tela só; se acontecer (o karaokê não vai pra TV), use uma versão do cage com suporte a várias saídas e confira em Configurações → **Tela do karaokê**.
+5. **Caixa de som Bluetooth**: pareie uma vez, logado com o usuário do quiosque, e marque como confiável: `bluetoothctl` → `scan on` → `pair XX:XX:…` → `trust XX:XX:…` → `connect XX:XX:…`. Depois ela reconecta sozinha quando liga; escolha a saída em Configurações → **Saída de som**.
+6. **Esqueceu o PIN?** Em **Ctrl+Alt+F3**, apague o valor de `"pin_hash"` em `~/.local/share/FurArteKaraoke/config.json` (do usuário do quiosque), ou abra o app uma vez com `--sem-pin` (ex.: `cage -- ~/FurArteKaraoke-x86_64.AppImage --sem-pin`) e defina outro.
+7. **Atualização**: quando o app se atualiza, o AppImage é trocado no mesmo lugar e o app fecha; no cage isso encerra a sessão e o login automático abre de novo já na versão nova.
 
 ### Rodar pelo código
 ```
@@ -87,7 +104,8 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - **Up next on TV**: the video shrinks a little and the list of the next singers slides in from the right. On its own it only shows at the start of each song (time in Settings); the **📋 Up next on TV** button (or the P key) keeps it there all the time.
 - **Key lock**: the song that is playing starts with its key locked (🔒 **Unlock key** in the Now panel), so nobody changes it by accident. It locks again on every song.
 - **Lyrics sync**: if the lyrics are off from the singing, the **Lyrics late / Lyrics early** buttons fix it 0.05 s per click, saved for that song. If it happens on every song (TV or sound system lag), set the equipment sync in Settings.
-- **Queue**: drag or use ▲▼ to reorder; click the key to change it. Long titles wrap to up to 2 lines.
+- **Queue**: hold the **≡** handle and drag, or use ▲▼, to reorder (the rest of the row doesn't drag by accident); click the key to change it. Long titles wrap to up to 2 lines.
+- **Kiosk mode** (Settings): full screen, boxes open inside the window, nothing opens the system browser or folders and the app only closes through the **⏻ Exit** button, which asks to confirm and for the (optional) PIN. See [Kiosk mode on Linux](#kiosk-mode-on-linux).
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
 
@@ -95,6 +113,22 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 Get the latest version from **[Releases](https://github.com/yoshirovr/furarte-karaoke/releases/latest)**:
 - **Windows 10/11**: `FurArteKaraoke.exe`. On first run it downloads mpv, ffmpeg, yt-dlp and deno (~200 MB).
 - **Linux**: `FurArteKaraoke-x86_64.AppImage`. Make it executable with `chmod +x` and run it. It needs a 2024+ distro (Ubuntu 24.04, Fedora 40…) and runs under XWayland on Wayland. The YouTube tab's browser runs without the graphics card (more stable; you can change it in Settings). If it closes by itself, send `furarte.log` and `furarte-crash.log` from `~/.local/share/FurArteKaraoke/` with the report.
+
+### Kiosk mode on Linux
+For a computer that only runs the karaoke, with no desktop, using [cage](https://github.com/cage-kiosk/cage):
+1. Open the app normally once, turn on **Kiosk mode** in ⚙ Settings and, if you want, set a **PIN** (asked to exit and to open Settings).
+2. Install cage (`sudo apt install cage` / `sudo dnf install cage` / `sudo pacman -S cage`) and test it: `cage -- ~/FurArteKaraoke-x86_64.AppImage`. The app runs through XWayland (shipped with cage on most distros). When the app closes, cage closes too.
+3. To boot straight into the karaoke: create a user just for it, turn on its autologin on tty1 (`sudo systemctl edit getty@tty1` with the lines `[Service]`, `ExecStart=` and `ExecStart=-/sbin/agetty --autologin USER --noclear %I $TERM`) and add to the end of that user's `~/.bash_profile`:
+   ```
+   if [ -z "$WAYLAND_DISPLAY" ] && [ "$(tty)" = "/dev/tty1" ]; then
+       exec cage -- ~/FurArteKaraoke-x86_64.AppImage
+   fi
+   ```
+   With autologin, the app opens again by itself after **⏻ Exit**. To work on the system, use **Ctrl+Alt+F3** (another terminal).
+4. **Two screens**: the app needs to see the operator's monitor and the TV as separate screens. Some cage versions merge everything into one screen; if that happens (the karaoke doesn't go to the TV), use a cage version with multi-output support and check Settings → **Karaoke screen**.
+5. **Bluetooth speaker**: pair it once, logged in as the kiosk user, and mark it trusted: `bluetoothctl` → `scan on` → `pair XX:XX:…` → `trust XX:XX:…` → `connect XX:XX:…`. After that it reconnects by itself when turned on; pick the output in Settings → **Sound output**.
+6. **Forgot the PIN?** On **Ctrl+Alt+F3**, clear the `"pin_hash"` value in `~/.local/share/FurArteKaraoke/config.json` (of the kiosk user), or start the app once with `--sem-pin` (e.g. `cage -- ~/FurArteKaraoke-x86_64.AppImage --sem-pin`) and set a new one.
+7. **Updates**: when the app updates itself, the AppImage is replaced in place and the app closes; under cage that ends the session and autologin opens the new version.
 
 ### Run from source
 ```
