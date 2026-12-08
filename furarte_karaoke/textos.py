@@ -172,8 +172,9 @@ PT = {
     "letra_por_cima_dica": "Uma faixa escura embaixo do vídeo com a linha da vez e a próxima.",
     "letra_nao_achou": "Não achei a letra. Confira o nome e o artista, ou cole a letra aqui.",
     "letra_erro": "Não deu pra buscar a letra: {e}", "letra_so_importadas": "Só as músicas importadas do computador usam a letra do app.",
-    "sobre_novidades": "Versão 1.0: modo quiosque com PIN, sincronia da letra, trava do tom, alça ≡ na fila, "
-                       "Próximos na TV, voz guia e remoção de voz com IA, Nova noite com desfazer.",
+    "sobre_novidades": "Versão 1.1: importar músicas do computador (vídeo ou só áudio, arquivos ou pasta) e letra "
+                       "na TV pras importadas, sincronizada ou rolando.\nVersão 1.0: modo quiosque com PIN, sincronia "
+                       "da letra, trava do tom, Próximos na TV, remoção de voz com IA, Nova noite com desfazer.",
     "atalhos": "Atalhos: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico",
 }
 
@@ -338,8 +339,9 @@ EN = {
     "letra_por_cima_dica": "A dark band under the video with the current line and the next one.",
     "letra_nao_achou": "Couldn't find the lyrics. Check the song and artist, or paste the lyrics here.",
     "letra_erro": "Couldn't search for the lyrics: {e}", "letra_so_importadas": "Only songs imported from the computer use the app's lyrics.",
-    "sobre_novidades": "Version 1.0: kiosk mode with PIN, lyrics sync, key lock, ≡ queue handle, Up next on TV, "
-                       "guide vocals and AI vocal removal, New night with undo.",
+    "sobre_novidades": "Version 1.1: import songs from the computer (video or audio only, files or a folder) and "
+                       "lyrics on the TV for imported songs, synced or scrolling.\nVersion 1.0: kiosk mode with PIN, "
+                       "lyrics sync, key lock, Up next on TV, AI vocal removal, New night with undo.",
     "atalhos": "Shortcuts: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic",
 }
 

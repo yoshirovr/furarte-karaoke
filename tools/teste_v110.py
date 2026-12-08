@@ -19,6 +19,7 @@ if sys.platform.startswith("linux"):   # igual ao teste_atalhos: xcb e o navegad
     os.environ["QTWEBENGINE_CHROMIUM_FLAGS"] = ("--disable-gpu --disable-gpu-compositing"
                                                 + (" --no-sandbox" if os.geteuid() == 0 else ""))
     os.environ.setdefault("QT_QUICK_BACKEND", "software")
+    os.environ.setdefault("FURARTE_AO", "null")   # CI sem placa de som: o mpv acabaria o só-áudio na hora
 
 from PySide6.QtCore import Qt, QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication, QFileDialog, QMessageBox  # noqa: E402

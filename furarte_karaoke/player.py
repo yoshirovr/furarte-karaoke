@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import ctypes
 import logging
+import os
 import sys
 import time
 
@@ -250,6 +251,8 @@ class Tela2(QWidget):
             "af": "@rb:rubberband=pitch-scale=1.0",
             "volume_max": 150, "terminal": False,
         }
+        if os.environ.get("FURARTE_AO"):   # testes sem placa de som (CI): "null" (sem isso o só-áudio acaba na hora)
+            opts["ao"] = os.environ["FURARTE_AO"]
         if ytdl:
             opts["script_opts"] = f"ytdl_hook-ytdl_path={ytdl}"
         x11 = sys.platform.startswith("linux") and QGuiApplication.platformName() == "xcb"

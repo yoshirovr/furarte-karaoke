@@ -34,8 +34,13 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - **Fila**: segure a alça **≡** e arraste, ou use ▲▼, pra mudar a ordem (no resto da linha o toque não arrasta sem querer); clique no tom pra mudar. Títulos longos quebram em até 2 linhas.
 - **Modo quiosque** (Configurações): tela cheia, as caixas abrem dentro da janela, nada abre o navegador ou as pastas do sistema e só dá pra fechar pelo botão **⏻ Sair**, que confirma e pede o PIN (opcional). Veja [Modo quiosque no Linux](#modo-quiosque-no-linux).
 - **Limpar fila / Nova noite** (Configurações, protegidos pelo PIN no quiosque): **Limpar fila** tira todas as músicas da fila (a que está tocando continua); **Nova noite** limpa a fila e o histórico de uma vez e oferece exportar o histórico antes. Os dois dão pra **desfazer** por 20 s numa faixa na janela principal.
+- **Importar músicas do computador** (Configurações → Biblioteca, protegido pelo PIN no quiosque): escolha arquivos ou uma pasta inteira (com subpastas). Vídeo (mp4, mkv, webm, avi, mov) ou só áudio (mp3, m4a, flac, ogg, wav, opus). Antes de importar aparece uma lista pra conferir: nome da música e artista (das tags do arquivo ou do nome "Artista - Música"), dá pra corrigir e desmarcar. Só entram arquivos de mídia de verdade (conferidos pelo ffmpeg; nada é executado), e o que já está na biblioteca vem desmarcado. Os arquivos são **copiados** pra biblioteca e aparecem na busca com 📁.
+- **Letra na TV** pras músicas importadas: o app busca a letra na internet (LRCLIB) ao importar. Música só de áudio vira uma **tela escura com a letra** — sincronizada (a linha da vez em destaque e a próxima embaixo) ou, sem tempos, rolando devagar até o fim. Num vídeo dá pra ligar **Letra por cima** (faixa escura embaixo). Nessas músicas os botões de sincronia mexem na letra. Na aba Biblioteca, **📝 Letra…** busca de novo, cola ou edita.
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
+
+### Novidades da versão 1.1
+Ideia do Paulo: **importar músicas do computador** (vídeo ou só áudio, arquivos ou pasta inteira) direto pra biblioteca, com **letra na TV** pras músicas sem vídeo de karaokê. A letra vem da internet na importação, anda junto com a música e dá pra editar na aba Biblioteca.
 
 ### Novidades da versão 1.0
 A 1.0 fecha tudo o que foi pedido nas noites de teste: modo quiosque com PIN, sincronia da letra, trava do tom, alça ≡ na fila, próximos na TV, contagem pra começar, IA na placa de vídeo e os botões **Limpar fila** e **Nova noite** com desfazer.
@@ -111,8 +116,13 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - **Queue**: hold the **≡** handle and drag, or use ▲▼, to reorder (the rest of the row doesn't drag by accident); click the key to change it. Long titles wrap to up to 2 lines.
 - **Kiosk mode** (Settings): full screen, boxes open inside the window, nothing opens the system browser or folders and the app only closes through the **⏻ Exit** button, which asks to confirm and for the (optional) PIN. See [Kiosk mode on Linux](#kiosk-mode-on-linux).
 - **Clear queue / New night** (Settings, behind the PIN in kiosk mode): **Clear queue** removes every song from the queue (the one playing keeps going); **New night** clears the queue and tonight's history at once and offers to export the history first. Both can be **undone** for 20 s from a bar in the main window.
+- **Import songs from the computer** (Settings → Library, behind the PIN in kiosk mode): pick files or a whole folder (with subfolders). Video (mp4, mkv, webm, avi, mov) or audio only (mp3, m4a, flac, ogg, wav, opus). Before importing, a list lets you check the song name and artist (from the file tags or an "Artist - Song" name), fix them and uncheck files. Only real media files get in (checked with ffmpeg; nothing is executed), and files already in the library come unchecked. Files are **copied** into the library and show up in search with 📁.
+- **Lyrics on the TV** for imported songs: the app fetches the lyrics online (LRCLIB) when importing. An audio-only song gets a **dark screen with the lyrics**, either synced (current line highlighted, next line below) or, without timings, scrolling slowly to the end. For a video you can turn on **Lyrics on top** (a dark band at the bottom). On these songs the sync buttons move the lyrics. In the Library tab, **📝 Lyrics…** searches again, pastes or edits.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
+
+### What's new in 1.1
+Paulo's idea: **import songs from the computer** (video or audio only, files or a whole folder) straight into the library, with **lyrics on the TV** for songs without a karaoke video. Lyrics are fetched when importing, follow the song and can be edited in the Library tab.
 
 ### What's new in 1.0
 1.0 wraps up everything asked for during the test nights: kiosk mode with PIN, lyrics sync, key lock, the ≡ queue handle, up next on TV, the start countdown, AI on the graphics card and the **Clear queue** and **New night** buttons with undo.

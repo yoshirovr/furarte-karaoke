@@ -2539,7 +2539,7 @@ class JanelaPrincipal(QMainWindow):
     # ------------------------------------------------------------ fechar
     def _sobre(self) -> None:
         caixas.sobre(self, f"<h3>{NOME} by yoshirovr</h3><p>v{VERSAO}</p>"
-                           f"<p>{t('sobre_novidades')}</p>"
+                           f"<p>{t('sobre_novidades').replace(chr(10), '<br>')}</p>"
                            f"<p><a href='{SITE}'>{SITE}</a></p>"
                            "<p>GPL-3.0 · mpv · yt-dlp · FFmpeg · Qt</p>")
 
