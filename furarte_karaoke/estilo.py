@@ -94,6 +94,7 @@ QHeaderView::section {
 }
 
 /* ---------- campos ---------- */
+QPlainTextEdit, QTextEdit { background: white; color: black; border: 1px solid #7F9DB9; selection-background-color: #316AC5; }
 QLineEdit, QComboBox, QSpinBox, QDoubleSpinBox {
     background: white; border: 1px solid #7F9DB9; padding: 4px 6px; border-radius: 0px; min-height: 18px;
     selection-background-color: #316AC5;

@@ -10,7 +10,7 @@ from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QStackedLayout, QWidget
 
-from . import arte, caminhos, config, sons, ytdlp
+from . import arte, caminhos, config, letra_tela, sons, ytdlp
 from .textos import t
 
 caminhos.preparar_libmpv()
@@ -24,7 +24,7 @@ def _log_mpv(nivel: str, modulo: str, texto: str) -> None:   # roda na thread do
 
 
 # ids de overlay do mpv (0..63)
-OV_MARCA, OV_CANTANDO, OV_PROXIMO, OV_TOM, OV_FILA = 1, 2, 3, 4, 5
+OV_MARCA, OV_CANTANDO, OV_PROXIMO, OV_TOM, OV_FILA, OV_LETRA = 1, 2, 3, 4, 5, 6
 PAINEL_DUR = 0.75     # segundos da animação do painel dos próximos entrar/sair
 
 
@@ -69,6 +69,40 @@ class VideoWidget(QWidget):
         return None
 
 
+class TelaLetra(QWidget):
+    """Tela escura das músicas só de áudio: a letra e as mesmas faixas que iriam por cima do vídeo."""
+
+    def __init__(self, tela2: "Tela2") -> None:
+        super().__init__()
+        self.t2 = tela2
+        self.setAttribute(Qt.WA_OpaquePaintEvent)
+        self.ovs: dict[int, tuple[QImage, int, int, float]] = {}   # id -> (imagem, x, y, alfa) em px da tela
+        self.margem = 0.0                                          # painel dos próximos à direita (px da tela)
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.update)
+
+    def ligar(self, sim: bool) -> None:
+        if sim and not self._timer.isActive():
+            self._timer.start(33)
+        elif not sim:
+            self._timer.stop()
+
+    def paintEvent(self, _ev) -> None:
+        p = QPainter(self)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
+        r = QRectF(self.rect())
+        dpr = self.devicePixelRatioF() or 1.0
+        p.fillRect(r, letra_tela.FUNDO)
+        livre = QRectF(r.left(), r.top(), max(10.0, r.width() - self.margem / dpr), r.height())
+        t2 = self.t2
+        letra_tela.desenhar_tela(p, livre, t2.letra, t2.tempo_letra(), t2.dur, t2.musica, t2.artista)
+        for oid in sorted(self.ovs):
+            img, x, y, a = self.ovs[oid]
+            p.setOpacity(a)
+            p.drawImage(QRectF(x / dpr, y / dpr, img.width() / dpr, img.height() / dpr), img)
+        p.end()
+
+
 class Tela2(QWidget):
     terminou = Signal()               # o vídeo chegou ao fim sozinho
     tempo = Signal(float, float)      # posição, duração
@@ -83,9 +117,17 @@ class Tela2(QWidget):
         self.pilha.setContentsMargins(0, 0, 0, 0)
         self.video = VideoWidget()
         self.arte = arte.ArteTela()
+        self.tela_letra = TelaLetra(self)
         self.pilha.addWidget(self.arte)
         self.pilha.addWidget(self.video)
+        self.pilha.addWidget(self.tela_letra)
         self.pilha.setCurrentWidget(self.arte)
+        # letra das músicas importadas: "tela" = só áudio (tela escura), "faixa" = por cima do vídeo, "" = nada
+        self.modo_letra = ""
+        self.letra: letra_tela.Letra | None = None
+        self.atraso_letra = 0.0
+        self.artista = ""
+        self._pos_em = time.monotonic()
 
         self.mpv: mpv.MPV | None = None
         self.mpv_tada: mpv.MPV | None = None
@@ -282,10 +324,20 @@ class Tela2(QWidget):
     # ------------------------------------------------------------ vídeo
     def tocar(self, fonte: str, tom: int, volume: int, ganho_db: float, nome: str, musica: str,
               sem_voz: str | None = None, ganho_sem_voz: float = 0.0, filtro_voz: bool = False,
-              atraso: float = 0.0) -> None:
+              atraso: float = 0.0, letra: str = "", modo_letra: str = "", atraso_letra: float = 0.0,
+              artista: str = "") -> None:
         self.iniciar_mpv()
         assert self.mpv is not None
+        self._limpar_overlays()
         self.nome, self.musica = nome, musica
+        self.modo_letra = modo_letra
+        self.letra = letra_tela.Letra(letra) if (letra and modo_letra) else None
+        self.atraso_letra = round(float(atraso_letra), 3)
+        self.artista = artista
+        try:   # só áudio: nem abre imagem (a capa do mp3 viraria "vídeo" escondido atrás da letra)
+            self.mpv["vid"] = "no" if modo_letra == "tela" else "auto"
+        except Exception:  # noqa: BLE001
+            pass
         self.tom_atual = tom
         self.pos, self.dur = 0.0, 0.0
         self.filtro_voz = filtro_voz and not sem_voz
@@ -306,10 +358,25 @@ class Tela2(QWidget):
             self._aplicar_margem(0.0)
         self.mpv.loadfile(fonte, "replace")
         self.tocando, self.pausado, self.panico = True, False, False
-        self.pilha.setCurrentWidget(self.video)
+        self.pilha.setCurrentWidget(self._tela_musica())
+        self.tela_letra.ligar(modo_letra == "tela")
         self.arte.pausar_animacao(True)
         self._limpar_overlays()
         self.estado_mudou.emit()
+
+    def _tela_musica(self) -> QWidget:
+        return self.tela_letra if self.modo_letra == "tela" else self.video
+
+    def tempo_letra(self) -> float:
+        """Posição da música pra letra (anda lisa entre as atualizações do mpv) + a sincronia da letra."""
+        pos = self.pos
+        if self.tocando and not self.pausado:
+            pos += min(0.5, time.monotonic() - self._pos_em)
+        return pos + self.atraso_letra
+
+    def set_atraso_letra(self, seg: float) -> None:
+        """Só nas músicas com a letra do app: positivo = a letra vem antes (ela estava atrasada)."""
+        self.atraso_letra = round(float(seg), 3)
 
     def _cadeia(self) -> str:
         return cadeia_audio(self.tom_atual, self.filtro_voz and not self.voz_guia, self._ganho_af)
@@ -427,6 +494,7 @@ class Tela2(QWidget):
         self.tocando = self.pausado = self.panico = False
         self.tem_sem_voz = self.voz_guia = self.filtro_voz = False
         self._limpar_overlays()
+        self.tela_letra.ligar(False)
         self.estado_mudou.emit()
 
     def set_panico(self, ligar: bool) -> None:
@@ -440,7 +508,8 @@ class Tela2(QWidget):
         else:
             self.panico = False
             if self.tocando:
-                self.pilha.setCurrentWidget(self.video)
+                self.pilha.setCurrentWidget(self._tela_musica())
+                self.tela_letra.ligar(self.modo_letra == "tela")
                 self.arte.pausar_animacao(True)
                 self.pausar(False)
         self.estado_mudou.emit()
@@ -453,17 +522,20 @@ class Tela2(QWidget):
             self.tocando = self.pausado = False
             self.tem_sem_voz = self.voz_guia = self.filtro_voz = False
             self._limpar_overlays()
+            self.tela_letra.ligar(False)
             self.estado_mudou.emit()
             self.terminou.emit()
 
     def _ao_tempo(self, pos: float) -> None:
         self.pos = pos
+        self._pos_em = time.monotonic()
         self.tempo.emit(pos, self.dur)
 
     # ------------------------------------------------------------ overlays (faixas por cima do vídeo)
     def _tam_osd(self) -> tuple[int, int]:
-        r = self.video.devicePixelRatioF()
-        return max(1, int(self.video.width() * r)), max(1, int(self.video.height() * r))
+        w = self._tela_musica()
+        r = w.devicePixelRatioF()
+        return max(1, int(w.width() * r)), max(1, int(w.height() * r))
 
     def _img(self, chave: tuple, fazer) -> QImage:
         img = self._cache_img.get(chave)
@@ -475,6 +547,12 @@ class Tela2(QWidget):
         return img
 
     def _overlay(self, oid: int, img: QImage | None, x: int, y: int, alfa: float) -> None:
+        if self.modo_letra == "tela":       # tela da letra (Qt): ela mesma desenha as faixas
+            if img is None or alfa <= 0.01:
+                self.tela_letra.ovs.pop(oid, None)
+            else:
+                self.tela_letra.ovs[oid] = (img, int(x), int(y), max(0.0, min(1.0, alfa)))
+            return
         if not self.mpv:
             return
         alfa = round(max(0.0, min(1.0, alfa)), 2)
@@ -501,8 +579,14 @@ class Tela2(QWidget):
             pass
 
     def _limpar_overlays(self) -> None:
-        for oid in list(self._ovs):
-            self._overlay(oid, None, 0, 0, 0)
+        self.tela_letra.ovs.clear()
+        if self.mpv:
+            for oid in list(self._ovs):
+                try:
+                    self.mpv.command("overlay-remove", oid)
+                except Exception:  # noqa: BLE001
+                    pass
+        self._ovs.clear()
 
     @staticmethod
     def _fade(t_agora: float, ini: float, fim: float, dur_fade: float = 0.45) -> float:
@@ -513,7 +597,7 @@ class Tela2(QWidget):
     def _atualizar_overlays(self) -> None:
         agora = time.monotonic()
         dt, self._painel_t = min(0.2, agora - self._painel_t), agora
-        if not (self.mpv and self.tocando and self.pilha.currentWidget() is self.video):
+        if not (self.mpv and self.tocando and self.pilha.currentWidget() is self._tela_musica()):
             if self._timer_ov.interval() != 50:
                 self._timer_ov.setInterval(50)
             return
@@ -527,7 +611,9 @@ class Tela2(QWidget):
         x = self._painel_p
         e = x * x * (3 - 2 * x)                       # suave no começo e no fim
         pw = arte.largura_painel(W, H)
-        self._aplicar_margem(pw / W * e)
+        tela = self.modo_letra == "tela"
+        self._aplicar_margem(0.0 if tela else pw / W * e)
+        self.tela_letra.margem = pw * e if tela else 0.0
         if e > 0.001:
             n = max(1, int(config.get("painel_qtd") or 4))
             lista = tuple(self.fila_tela[:n])
@@ -540,7 +626,16 @@ class Tela2(QWidget):
         quer = 16 if animando else 50
         if self._timer_ov.interval() != quer:
             self._timer_ov.setInterval(quer)
-        Wv = int(W - pw * e) if self._margem_ok else W   # largura que o vídeo ocupa agora
+        Wv = int(W - pw * e) if (self._margem_ok or tela) else W   # largura que o vídeo ocupa agora
+        # letra por cima do vídeo (músicas importadas): faixa embaixo; as outras faixas sobem pra não cobrir
+        hb = 0
+        if self.modo_letra == "faixa" and self.letra and not self.letra.vazia():
+            i, atual, prox = self.letra.atual_e_proxima(self.tempo_letra(), dur)
+            img = self._img(("letra", i, atual, prox, Wv, H), lambda: letra_tela.faixa(atual, prox, Wv, H))
+            self._overlay(OV_LETRA, img, 0, H - img.height(), 1.0)
+            hb = img.height()
+        else:
+            self._overlay(OV_LETRA, None, 0, 0, 0)
         # pata no canto
         if config.get("marca_dagua"):
             img = self._img(("marca", W, H), lambda: arte.marca_dagua(W, H))
@@ -551,7 +646,7 @@ class Tela2(QWidget):
         seg = float(config.get("segundos_cantando") or 6)
         a = self._fade(pos, 0.4, 0.4 + seg)
         img = self._img(("cant", self.nome, self.musica, W, H), lambda: arte.faixa_cantando(self.nome, self.musica, W, H))
-        self._overlay(OV_CANTANDO, img, int(W * 0.03), int(H - img.height() - H * 0.05), a)
+        self._overlay(OV_CANTANDO, img, int(W * 0.03), int(H - img.height() - H * 0.05 - hb), a)
         # "Próximo" no fim
         seg_p = float(config.get("segundos_proximo") or 20)
         a = 0.0
@@ -560,7 +655,7 @@ class Tela2(QWidget):
         if a > 0:
             img = self._img(("prox", self.prox_nome, self.prox_musica, W, H),
                             lambda: arte.faixa_proximo(self.prox_nome, self.prox_musica, W, H))
-            self._overlay(OV_PROXIMO, img, int(Wv - img.width() - W * 0.025), int(H - img.height() - H * 0.05), a)
+            self._overlay(OV_PROXIMO, img, int(Wv - img.width() - W * 0.025), int(H - img.height() - H * 0.05 - hb), a)
         else:
             self._overlay(OV_PROXIMO, None, 0, 0, 0)
         # tom quando muda
@@ -573,6 +668,8 @@ class Tela2(QWidget):
 
     # ------------------------------------------------------------ prévia pro operador
     def previa(self, largura: int) -> QImage | None:
+        if self.pilha.currentWidget() is self.tela_letra and self.tocando:
+            return self.tela_letra.grab().toImage().scaledToWidth(largura, Qt.SmoothTransformation)
         if self.pilha.currentWidget() is self.video and self.mpv and self.tocando:
             try:
                 r = self.mpv.command("screenshot-raw", "window")

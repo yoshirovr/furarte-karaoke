@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+import queue
 import threading
 import time
 from pathlib import Path
@@ -12,11 +13,11 @@ from PySide6.QtGui import (QTextLayout, QTextOption, QAction, QColor, QIcon, QIm
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDoubleSpinBox, QApplication, QCheckBox, QComboBox, QCompleter, QDialog,
                                QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
-                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu,
+                               QHeaderView, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMainWindow, QMenu, QPlainTextEdit,
                                QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, separacao, textos, ytdlp
+from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, importar, letra, separacao, textos, ytdlp
 from .biblioteca import Biblioteca
 from .fila import TOM_MAX, TOM_MIN, Fila, Item
 from .pessoas import chave
@@ -138,15 +139,47 @@ def caixa_xp(titulo: str, tipo: str = "") -> tuple[QWidget, QVBoxLayout, QLabel]
 class Miniaturas(QObject):
     pronta = Signal(str, QPixmap)
 
-    def __init__(self) -> None:
+    def __init__(self, bib: Biblioteca | None = None) -> None:
         super().__init__()
+        self.bib = bib
         self.rede = QNetworkAccessManager(self)
         self.cache: dict[str, QPixmap] = {}
         self._pedidas: set[str] = set()
 
+    @staticmethod
+    def sem_imagem(audio: bool) -> QPixmap:
+        """Miniatura de quem não tem imagem (música importada só de áudio, sem capa)."""
+        pm = QPixmap(160, 90)
+        p = QPainter(pm)
+        p.setRenderHints(QPainter.Antialiasing | QPainter.TextAntialiasing)
+        g = QLinearGradient(0, 0, 160, 90)
+        g.setColorAt(0, QColor("#2A2160"))
+        g.setColorAt(1, QColor("#0E0B24"))
+        p.fillRect(pm.rect(), g)
+        f = p.font()
+        f.setPixelSize(44)
+        p.setFont(f)
+        p.setPen(QColor(255, 255, 255, 200))
+        p.drawText(pm.rect(), Qt.AlignCenter, "♪" if audio else "▶")
+        p.end()
+        return pm
+
+    def esquecer(self, video_id: str) -> None:
+        self.cache.pop(video_id, None)
+        self._pedidas.discard(video_id)
+
     def pedir(self, video_id: str) -> QPixmap | None:
         if video_id in self.cache:
             return self.cache[video_id]
+        if importar.importado(video_id):        # do computador: miniatura guardada na biblioteca
+            arq = self.bib.arquivo_thumb(video_id) if self.bib else None
+            pm = QPixmap(str(arq)) if arq else QPixmap()
+            if pm.isNull():
+                pm = self.sem_imagem(bool(self.bib and self.bib.so_audio(video_id)))
+            else:
+                pm = pm.scaled(160, 90, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            self.cache[video_id] = pm
+            return pm
         if video_id not in self._pedidas:
             self._pedidas.add(video_id)
             r = self.rede.get(QNetworkRequest(QUrl(ytdlp.thumb(video_id))))
@@ -449,7 +482,8 @@ class AbaBusca(QWidget):
 
     def _linha(self, d: dict) -> None:
         partes = [d.get("canal") or "", fmt_tempo(d["duracao"]) if d.get("duracao") else "",
-                  f"✔ {t('ja_baixada')}" if self.bib.arquivo(d["video_id"]) else ""]
+                  f"📁 {t('importada')}" if d.get("importado")
+                  else f"✔ {t('ja_baixada')}" if self.bib.arquivo(d["video_id"]) else ""]
         it = QListWidgetItem(f"{d['titulo']}\n" + "  ·  ".join(x for x in partes if x))
         it.setData(Qt.UserRole, d)
         it.setToolTip(d.get("titulo_original") or d["titulo"])
@@ -647,7 +681,10 @@ class AbaBiblioteca(QWidget):
         self.b_remover.clicked.connect(self._remover)
         self.b_add = botao("➕ " + t("adicionar"), "verde")
         self.b_add.clicked.connect(lambda: self._add(self.lista.currentItem()))
+        self.b_letra = botao(t("letra_botao"))
+        self.b_letra.clicked.connect(self._letra)
         hb.addWidget(self.b_remover)
+        hb.addWidget(self.b_letra)
         hb.addStretch(1)
         hb.addWidget(self.b_add)
         v.addLayout(hb)
@@ -672,9 +709,11 @@ class AbaBiblioteca(QWidget):
             itens.sort(key=lambda d: ytdlp.normalizar(d["titulo"]))
         self.lista.clear()
         for d in itens:
-            partes = [d.get("canal") or "", fmt_tempo(d["duracao"]) if d.get("duracao") else "",
+            partes = ["📁" if d.get("importado") else "",
+                      d.get("canal") or "", fmt_tempo(d["duracao"]) if d.get("duracao") else "",
                       t("bib_vezes", n=d["vezes"]) if d.get("vezes") else "",
-                      "🎤 " + t("sem_voz_badge") if d.get("sem_voz") else ""]
+                      "🎤 " + t("sem_voz_badge") if d.get("sem_voz") else "",
+                      "📝" if d.get("letra") else ""]
             it = QListWidgetItem(f"{d['titulo']}\n" + "  ·  ".join(x for x in partes if x))
             it.setData(Qt.UserRole, d)
             it.setToolTip(d["titulo"])
@@ -694,9 +733,20 @@ class AbaBiblioteca(QWidget):
         self._botoes()
 
     def _botoes(self) -> None:
-        tem = self.lista.currentItem() is not None
+        it = self.lista.currentItem()
+        tem = it is not None
         self.b_add.setEnabled(tem)
         self.b_remover.setEnabled(tem)
+        imp = bool(tem and it.data(Qt.UserRole).get("importado"))
+        self.b_letra.setEnabled(imp)
+        self.b_letra.setToolTip("" if imp else t("letra_so_importadas"))
+
+    def _letra(self) -> None:
+        it = self.lista.currentItem()
+        d = it.data(Qt.UserRole) if it else None
+        if d and d.get("importado"):
+            if caixas.executar(DialogoLetra(self, self.bib, d["video_id"])) == QDialog.Accepted:
+                self.atualizar()
 
     def _mini_chegou(self, vid: str, pm: QPixmap) -> None:
         for i in range(self.lista.count()):
@@ -997,6 +1047,410 @@ class LinhaFila(QWidget):
             self.estado.setToolTip(item.erro)
 
 
+# ---------------------------------------------------------------- importar do computador
+
+class DialogoImportar(QDialog):
+    """Lista do que vai entrar na biblioteca: confere, corrige nome/artista e importa com barra."""
+    _achou = Signal(int)
+    _linha = Signal(int, object)
+    _sondou_fim = Signal()
+    _letra = Signal(int, int, object)     # linha, versão, texto ("" = não achou, None = sem internet)
+    _prog = Signal(float, str)
+    _fim = Signal(int, list, bool)        # importadas, erros, cancelou
+
+    C_MUS, C_ART, C_TIPO, C_LETRA, C_CIMA, C_AVISO = range(6)
+
+    def __init__(self, parent, bib: Biblioteca, entradas: list[Path]) -> None:
+        super().__init__(parent)
+        self.bib = bib
+        self.importadas = 0
+        self.linhas: list[dict] = []
+        self._cancelar = threading.Event()
+        self._importando = False
+        self._montando = False
+        self._fila_letra: queue.Queue = queue.Queue()
+        self._total = 0
+        self.setWindowTitle(t("importar_titulo"))
+        self.resize(940, 560)
+        v = QVBoxLayout(self)
+        self.lb = QLabel("⏳ " + t("import_procurando"))
+        self.lb.setWordWrap(True)
+        v.addWidget(self.lb)
+        self.tab = QTableWidget(0, 6)
+        self.tab.setHorizontalHeaderLabels([t("import_col_musica"), t("import_col_artista"), t("import_col_tipo"),
+                                            t("import_col_letra"), t("import_col_por_cima"), t("import_col_aviso")])
+        self.tab.verticalHeader().setVisible(False)
+        self.tab.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.tab.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed
+                                 | QAbstractItemView.SelectedClicked)
+        self.tab.setWordWrap(False)
+        hh = self.tab.horizontalHeader()
+        hh.setSectionResizeMode(self.C_MUS, QHeaderView.Stretch)
+        hh.setSectionResizeMode(self.C_ART, QHeaderView.Interactive)
+        self.tab.setColumnWidth(self.C_ART, 190)
+        for c in (self.C_TIPO, self.C_LETRA, self.C_CIMA, self.C_AVISO):
+            hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
+        self.tab.itemChanged.connect(self._mudou)
+        v.addWidget(self.tab, 1)
+        self.barra = QProgressBar()
+        self.barra.setRange(0, 1000)
+        self.barra.setVisible(False)
+        v.addWidget(self.barra)
+        hb = QHBoxLayout()
+        self.b_marcar = botao(t("import_marcar"))
+        self.b_marcar.clicked.connect(self._marcar_todas)
+        hb.addWidget(self.b_marcar)
+        hb.addStretch(1)
+        self.bb = QDialogButtonBox(QDialogButtonBox.Cancel)
+        self.b_ok = botao(t("import_botao", n=0), "verde")
+        self.b_ok.setEnabled(False)
+        self.bb.addButton(self.b_ok, QDialogButtonBox.AcceptRole)
+        self.bb.accepted.connect(self._importar)
+        self.bb.rejected.connect(self.reject)
+        hb.addWidget(self.bb)
+        v.addLayout(hb)
+        self._achou.connect(self._ao_achar)
+        self._linha.connect(self._nova_linha)
+        self._sondou_fim.connect(self._ao_sondar_fim)
+        self._letra.connect(self._ao_letra)
+        self._prog.connect(self._ao_prog)
+        self._fim.connect(self._ao_fim)
+        self._nomes_bib = {ytdlp.normalizar(d.get("titulo", "")) for d in bib.itens.values()}
+        threading.Thread(target=self._sondar, args=(entradas,), daemon=True).start()
+        threading.Thread(target=self._buscar_letras, daemon=True).start()
+
+    # ------------------------------------------------------------ conferir os arquivos (thread)
+    def _sondar(self, entradas: list[Path]) -> None:
+        arqs = importar.listar(entradas, self._cancelar.is_set)
+        if self._cancelar.is_set():
+            return
+        self._achou.emit(len(arqs))
+        for i, a in enumerate(arqs):
+            if self._cancelar.is_set():
+                return
+            sonda = importar.sondar(a)
+            try:
+                vid = importar.id_arquivo(a)
+            except OSError as e:
+                vid, sonda.ok, sonda.erro = "", False, str(e)
+            musica, artista = importar.adivinhar(a, sonda.tags)
+            if self._cancelar.is_set():
+                return
+            self._linha.emit(i, {"arq": a, "sonda": sonda, "vid": vid, "musica": musica, "artista": artista})
+        self._sondou_fim.emit()
+
+    def _buscar_letras(self) -> None:
+        while True:
+            job = self._fila_letra.get()
+            if job is None or self._cancelar.is_set():
+                return
+            i, ver, musica, artista, dur = job
+            if self.linhas[i]["ver"] != ver:      # o nome mudou de novo: vale o pedido mais novo
+                continue
+            try:
+                res = letra.buscar(musica, artista, dur) or ""
+            except Exception:  # noqa: BLE001  (sem internet, site fora…)
+                res = None
+            if self._cancelar.is_set():
+                return
+            self._letra.emit(i, ver, res)
+
+    # ------------------------------------------------------------ montar a lista
+    def _ao_achar(self, n: int) -> None:
+        self._total = n
+        self.lb.setText(t("import_nada") if n == 0 else "⏳ " + t("import_conferindo", n=0, total=n))
+
+    @staticmethod
+    def _celula(texto: str, editavel: bool = False) -> QTableWidgetItem:
+        it = QTableWidgetItem(texto)
+        fl = Qt.ItemIsEnabled | Qt.ItemIsSelectable
+        if editavel:
+            fl |= Qt.ItemIsEditable
+        it.setFlags(fl)
+        return it
+
+    def _nova_linha(self, i: int, d: dict) -> None:
+        s = d["sonda"]
+        vids = {x["vid"] for x in self.linhas if x.get("ok")}
+        aviso, marcar = "", s.ok
+        if not s.ok:
+            aviso = t({"sem_audio": "import_sem_audio", "sem_ffmpeg": "import_sem_ffmpeg"}.get(s.erro, "import_nao_midia"))
+        elif d["vid"] in self.bib.itens:
+            aviso, marcar = t("import_ja"), False
+        elif d["vid"] in vids:
+            aviso, marcar = t("import_repetida"), False
+        elif ytdlp.normalizar(d["musica"]) in self._nomes_bib:
+            aviso = t("import_nome_igual")
+        d.update(ok=s.ok and not aviso.startswith("✖"), ver=0, letra=None, letra_ver=-1)
+        self.linhas.append(d)
+        self._montando = True
+        r = self.tab.rowCount()
+        self.tab.insertRow(r)
+        mus = self._celula(d["musica"], d["ok"])
+        if d["ok"]:
+            mus.setFlags(mus.flags() | Qt.ItemIsUserCheckable)
+            mus.setCheckState(Qt.Checked if marcar else Qt.Unchecked)
+        mus.setToolTip(str(d["arq"]))
+        self.tab.setItem(r, self.C_MUS, mus)
+        self.tab.setItem(r, self.C_ART, self._celula(d["artista"], d["ok"]))
+        tipo = ""
+        if s.ok:
+            tipo = (t("import_video") if s.tipo == "video" else t("import_audio")) + f" · {fmt_tempo(s.duracao)}"
+        self.tab.setItem(r, self.C_TIPO, self._celula(tipo))
+        self.tab.setItem(r, self.C_LETRA, self._celula(""))
+        cima = self._celula("")
+        if d["ok"] and s.tipo == "video":
+            cima.setFlags(cima.flags() | Qt.ItemIsUserCheckable)
+            cima.setCheckState(Qt.Unchecked)
+            cima.setToolTip(t("letra_por_cima_dica"))
+        self.tab.setItem(r, self.C_CIMA, cima)
+        self.tab.setItem(r, self.C_AVISO, self._celula(aviso))
+        if not d["ok"]:
+            for c in range(6):
+                self.tab.item(r, c).setForeground(QColor("#9A9A9A"))
+        elif aviso:
+            self.tab.item(r, self.C_AVISO).setForeground(QColor("#B25A00"))
+        self._montando = False
+        if d["ok"] and marcar:
+            self._pedir_letra(r)
+        if self._total:
+            self.lb.setText("⏳ " + t("import_conferindo", n=r + 1, total=self._total))
+        self._contar()
+
+    def _ao_sondar_fim(self) -> None:
+        if self._total:
+            self.lb.setText(t("import_dica"))
+
+    def _pedir_letra(self, r: int) -> None:
+        d = self.linhas[r]
+        d["ver"] += 1
+        d["pedido"] = (self.tab.item(r, self.C_MUS).text().strip(), self.tab.item(r, self.C_ART).text().strip())
+        self._montando = True
+        self.tab.item(r, self.C_LETRA).setText(t("import_letra_buscando"))
+        self._montando = False
+        self._fila_letra.put((r, d["ver"], *d["pedido"], d["sonda"].duracao))
+
+    def _ao_letra(self, r: int, ver: int, res) -> None:
+        d = self.linhas[r]
+        if d["ver"] != ver:
+            return
+        d["letra"], d["letra_ver"] = res, ver
+        txt = (t("import_letra_offline") if res is None else t("import_letra_nao") if not res
+               else t("import_letra_sinc") if letra.sincronizada(res) else t("import_letra_texto"))
+        self._montando = True
+        self.tab.item(r, self.C_LETRA).setText(txt)
+        self._montando = False
+
+    def _mudou(self, it: QTableWidgetItem) -> None:
+        if self._montando or self._importando:
+            return
+        r, c = it.row(), it.column()
+        if r >= len(self.linhas) or not self.linhas[r]["ok"]:
+            return
+        if c in (self.C_MUS, self.C_ART):
+            d = self.linhas[r]
+            atual = (self.tab.item(r, self.C_MUS).text().strip(), self.tab.item(r, self.C_ART).text().strip())
+            if self._marcada(r) and atual != d.get("pedido"):
+                self._pedir_letra(r)
+        self._contar()
+
+    def _marcada(self, r: int) -> bool:
+        it = self.tab.item(r, self.C_MUS)
+        return bool(self.linhas[r]["ok"] and it and it.flags() & Qt.ItemIsUserCheckable
+                    and it.checkState() == Qt.Checked)
+
+    def _contar(self) -> None:
+        n = sum(1 for r in range(self.tab.rowCount()) if self._marcada(r))
+        self.b_ok.setText(t("import_botao", n=n))
+        self.b_ok.setEnabled(n > 0 and not self._importando)
+        for r in range(self.tab.rowCount()):        # marcou uma que ainda não tinha letra procurada
+            d = self.linhas[r]
+            if self._marcada(r) and d["ver"] == 0:
+                self._pedir_letra(r)
+
+    def _marcar_todas(self) -> None:
+        rs = [r for r in range(self.tab.rowCount()) if self.linhas[r]["ok"]]
+        todas = all(self._marcada(r) for r in rs)
+        self._montando = True
+        for r in rs:
+            self.tab.item(r, self.C_MUS).setCheckState(Qt.Unchecked if todas else Qt.Checked)
+        self._montando = False
+        self._contar()
+
+    # ------------------------------------------------------------ importar
+    def _importar(self) -> None:
+        jobs = []
+        for r in range(self.tab.rowCount()):
+            if not self._marcada(r):
+                continue
+            d = self.linhas[r]
+            cima = self.tab.item(r, self.C_CIMA)
+            jobs.append({
+                "arq": d["arq"], "vid": d["vid"], "sonda": d["sonda"],
+                "musica": self.tab.item(r, self.C_MUS).text().strip() or d["arq"].stem,
+                "artista": self.tab.item(r, self.C_ART).text().strip(),
+                "letra": d["letra"] if d["letra_ver"] == d["ver"] and d["letra"] is not None else None,
+                "por_cima": bool(cima.flags() & Qt.ItemIsUserCheckable and cima.checkState() == Qt.Checked),
+            })
+        if not jobs:
+            return
+        self._importando = True
+        self.tab.setEnabled(False)
+        self.b_marcar.setEnabled(False)
+        self.b_ok.setEnabled(False)
+        self.barra.setVisible(True)
+        self.barra.setValue(0)
+        threading.Thread(target=self._rodar, args=(jobs,), daemon=True).start()
+
+    def _rodar(self, jobs: list[dict]) -> None:
+        feitas, erros, total = 0, [], len(jobs)
+        for n, j in enumerate(jobs):
+            if self._cancelar.is_set():
+                break
+            nome = j["musica"]
+            base = n / total
+            self._prog.emit(base, t("import_copiando", n=n + 1, total=total, m=nome))
+            destino = self.bib.pasta / f"{j['vid']}{j['arq'].suffix.lower()}"
+            thumb = self.bib.pasta / f"{j['vid']}.jpg"
+            try:
+                importar.copiar(j["arq"], destino, lambda f: self._prog.emit(base + 0.7 * f / total, ""),
+                                self._cancelar.is_set)
+                self._prog.emit(base + 0.75 / total, t("import_copiando", n=n + 1, total=total, m=nome)
+                                + " · " + t("import_medindo"))
+                ganho = ytdlp.medir_ganho(destino)
+                tem_thumb = importar.extrair_miniatura(destino, j["sonda"], thumb)
+                txt = j["letra"]
+                if txt is None:
+                    try:
+                        txt = letra.buscar(j["musica"], j["artista"], j["sonda"].duracao) or ""
+                    except Exception:  # noqa: BLE001
+                        txt = ""
+                self.bib.registrar_importado(j["vid"], destino, j["musica"], j["artista"],
+                                             int(round(j["sonda"].duracao)), ganho, j["sonda"].tipo,
+                                             j["arq"].name, thumb if tem_thumb else None, txt, j["por_cima"])
+                feitas += 1
+            except importar.Cancelado:
+                break
+            except Exception as e:  # noqa: BLE001
+                erros.append(f"{j['arq'].name}: {e}")
+                for p in (destino, thumb):
+                    try:
+                        if j["vid"] not in self.bib.itens:
+                            p.unlink()
+                    except OSError:
+                        pass
+        self._fim.emit(feitas, erros, self._cancelar.is_set())
+
+    def _ao_prog(self, f: float, txt: str) -> None:
+        self.barra.setValue(int(1000 * max(0.0, min(1.0, f))))
+        if txt:
+            self.lb.setText(txt)
+
+    def _ao_fim(self, n: int, erros: list, cancelou: bool) -> None:
+        self.importadas = n
+        self._importando = False
+        self._fila_letra.put(None)
+        if cancelou:
+            msg = t("import_cancelado", n=n)
+        elif erros:
+            msg = t("import_fim_erros", n=n, e=len(erros)) + "\n\n" + "\n".join(erros[:8])
+        else:
+            msg = t("import_fim", n=n)
+        caixas.informar(self, msg, aviso=bool(erros))
+        super().accept()
+
+    def reject(self) -> None:
+        self._cancelar.set()
+        if self._importando:          # espera a cópia parar (apaga o pedaço copiado) e fecha sozinha
+            self.lb.setText("⏳ …")
+            self.bb.setEnabled(False)
+            return
+        self._fila_letra.put(None)
+        super().reject()
+
+
+class DialogoLetra(QDialog):
+    """Letra de uma música importada: buscar de novo, colar ou editar (e a faixa por cima do vídeo)."""
+    _achou = Signal(int, object, str)
+
+    def __init__(self, parent, bib: Biblioteca, video_id: str) -> None:
+        super().__init__(parent)
+        self.bib, self.vid = bib, video_id
+        d = bib.itens.get(video_id, {})
+        self._ver = 0
+        self.setWindowTitle(f"{t('letra_titulo')} — {d.get('titulo', '')}")
+        self.resize(620, 600)
+        v = QVBoxLayout(self)
+        form = QFormLayout()
+        self.ed_mus = QLineEdit(d.get("titulo", ""))
+        self.ed_art = QLineEdit(d.get("canal", ""))
+        form.addRow(t("import_col_musica") + ":", self.ed_mus)
+        form.addRow(t("import_col_artista") + ":", self.ed_art)
+        v.addLayout(form)
+        hb = QHBoxLayout()
+        self.b_buscar = botao(t("letra_buscar"))
+        self.b_buscar.clicked.connect(self._buscar)
+        hb.addWidget(self.b_buscar)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        hb.addWidget(self.status, 1)
+        v.addLayout(hb)
+        dica = QLabel(t("letra_dica"))
+        dica.setWordWrap(True)
+        dica.setStyleSheet("color:#555;")
+        v.addWidget(dica)
+        self.texto = QPlainTextEdit(bib.letra(video_id))
+        v.addWidget(self.texto, 1)
+        self.ck_cima = QCheckBox(t("letra_por_cima"))
+        self.ck_cima.setToolTip(t("letra_por_cima_dica"))
+        self.ck_cima.setChecked(bib.letra_por_cima(video_id))
+        self.ck_cima.setVisible(not bib.so_audio(video_id))
+        v.addWidget(self.ck_cima)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self.accept)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+        self._achou.connect(self._chegou)
+        if not self.texto.toPlainText().strip():
+            QTimer.singleShot(0, self._buscar)
+
+    def _buscar(self) -> None:
+        self._ver += 1
+        ver, mus, art = self._ver, self.ed_mus.text().strip(), self.ed_art.text().strip()
+        dur = float(self.bib.itens.get(self.vid, {}).get("duracao") or 0)
+        self.status.setText("⏳ " + t("letra_buscando"))
+        self.b_buscar.setEnabled(False)
+
+        def rodar() -> None:
+            try:
+                self._achou.emit(ver, letra.buscar(mus, art, dur) or "", "")
+            except Exception as e:  # noqa: BLE001
+                self._achou.emit(ver, None, str(e)[:160])
+        threading.Thread(target=rodar, daemon=True).start()
+
+    def _chegou(self, ver: int, res, erro: str) -> None:
+        if ver != self._ver:
+            return
+        self.b_buscar.setEnabled(True)
+        if res is None:
+            self.status.setText("⚠ " + t("letra_erro", e=erro))
+        elif not res:
+            self.status.setText(t("letra_nao_achou"))
+        else:
+            self.texto.setPlainText(res)
+            self.status.setText(t("import_letra_sinc") if letra.sincronizada(res) else t("import_letra_texto"))
+
+    def accept(self) -> None:
+        d = self.bib.itens.get(self.vid, {})
+        mus, art = self.ed_mus.text().strip(), self.ed_art.text().strip()
+        if mus and (mus != d.get("titulo") or art != d.get("canal", "")):
+            self.bib.renomear(self.vid, mus, art)
+        self.bib.definir_letra(self.vid, self.texto.toPlainText())
+        if not self.bib.so_audio(self.vid):
+            self.bib.definir_letra_por_cima(self.vid, self.ck_cima.isChecked())
+        super().accept()
+
+
 # ---------------------------------------------------------------- configurações
 
 class DialogoConfig(QDialog):
@@ -1123,6 +1577,15 @@ class DialogoConfig(QDialog):
                 b.setEnabled(not caixas.quiosque())   # o gerenciador de arquivos ficaria preso por cima
         hb.addStretch(1)
         gl.addLayout(hb)
+        hi = QHBoxLayout()          # importar do computador (no quiosque fica atrás do PIN, como tudo aqui)
+        self.b_imp_arq = botao(t("importar_arquivos"), dica=t("importar_dica_botao"))
+        self.b_imp_arq.clicked.connect(self._importar_arquivos)
+        self.b_imp_pasta = botao(t("importar_pasta"), dica=t("importar_dica_botao"))
+        self.b_imp_pasta.clicked.connect(self._importar_pasta)
+        hi.addWidget(self.b_imp_arq)
+        hi.addWidget(self.b_imp_pasta)
+        hi.addStretch(1)
+        gl.addLayout(hi)
         v.addWidget(QLabel(f"<b>{t('biblioteca')}</b>"))
         v.addWidget(gb)
         self._info_bib()
@@ -1164,6 +1627,31 @@ class DialogoConfig(QDialog):
 
     def _abrir(self) -> None:
         caixas.abrir_link(str(self.janela.bib.pasta))
+
+    def _pasta_importar(self) -> str:
+        d = config.get("pasta_importar") or ""
+        return d if d and Path(d).is_dir() else str(Path.home())
+
+    def _importar_arquivos(self) -> None:
+        exts = " ".join(f"*{e} *{e.upper()}" for e in importar.EXTENSOES)
+        fs = caixas.abrir_arquivos(self, t("importar_titulo"), self._pasta_importar(),
+                                   f"{t('importar_filtro')} ({exts})")
+        if fs:
+            config.set("pasta_importar", str(Path(fs[0]).parent))
+            self._importar([Path(f) for f in fs])
+
+    def _importar_pasta(self) -> None:
+        d = caixas.escolher_pasta(self, t("importar_titulo"), self._pasta_importar())
+        if d:
+            config.set("pasta_importar", d)
+            self._importar([Path(d)])
+
+    def _importar(self, entradas: list[Path]) -> None:
+        dlg = DialogoImportar(self, self.janela.bib, entradas)
+        caixas.executar(dlg)
+        if dlg.importadas:
+            self._info_bib()
+            self.janela.biblioteca_mudou()
 
     def _mudar(self) -> None:
         d = caixas.escolher_pasta(self, t("mudar_pasta"), str(self.janela.bib.pasta))
@@ -1230,7 +1718,7 @@ class JanelaPrincipal(QMainWindow):
         self.setWindowIcon(QIcon(caminhos.recurso("icone.png")))
         self.bib = Biblioteca()
         self.fila = Fila(self.bib)
-        self.minis = Miniaturas()
+        self.minis = Miniaturas(self.bib)
         self.tela2 = Tela2()
         self.tela2.ao_tecla = self.tecla
         self.anunciado: str | None = None     # id do item cuja arte de "próximo" está na tela
@@ -1490,6 +1978,7 @@ class JanelaPrincipal(QMainWindow):
         hsinc.addStretch(1)
         va.addLayout(hsinc)
         self._atraso_musica = 0.0          # correção da música tocando (s)
+        self._letra_app = False            # a música tocando usa a letra do app (importada)
         self._atraso_tmp: dict[str, float] = {}   # das que tocam da internet (não estão na biblioteca)
         self.b_panico = botao("🚨 " + t("panico"), "panico", t("panico_dica"))
         self.b_panico.setCheckable(True)
@@ -1776,10 +2265,22 @@ class JanelaPrincipal(QMainWindow):
         self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
         self._mandar_fila_tela()
         self.b_trava.setChecked(False)          # cada música começa com o tom travado
-        self._atraso_musica = self._atraso_tmp.get(it.video_id, self.bib.atraso(it.video_id))
+        # importadas: só áudio = tela escura com a letra; vídeo com "letra por cima" = faixa embaixo.
+        # Nelas os botões de sincronia mexem na letra (não na música).
+        vid = it.video_id
+        modo_letra = ("tela" if self.bib.so_audio(vid) and arq else
+                      "faixa" if arq and self.bib.mostra_letra(vid) else "")
+        self._letra_app = bool(modo_letra and self.bib.letra(vid))
+        if self._letra_app:
+            self._atraso_musica = self.bib.atraso_letra(vid)
+        else:
+            self._atraso_musica = self._atraso_tmp.get(vid, self.bib.atraso(vid))
         self.tela2.tocar(fonte, it.tom, it.volume, ganho, it.participante, it.titulo,
-                         sem_voz=str(sem_voz) if sem_voz else None, ganho_sem_voz=self.bib.ganho_sem_voz(it.video_id),
-                         filtro_voz=filtro, atraso=self._atraso_total())
+                         sem_voz=str(sem_voz) if sem_voz else None, ganho_sem_voz=self.bib.ganho_sem_voz(vid),
+                         filtro_voz=filtro, atraso=self._atraso_total(),
+                         letra=self.bib.letra(vid) if modo_letra else "", modo_letra=modo_letra,
+                         atraso_letra=self._atraso_musica if self._letra_app else 0.0,
+                         artista=self.bib.itens.get(vid, {}).get("canal", "") if self.bib.importado(vid) else "")
         self.b_voz.setChecked(False)
         self.sl_vol.blockSignals(True)
         self.sl_vol.setValue(it.volume)
@@ -1818,7 +2319,8 @@ class JanelaPrincipal(QMainWindow):
         self._atualizar_controles()
 
     def _atraso_total(self) -> float:
-        return float(config.get("atraso_equip") or 0.0) + self._atraso_musica
+        """Atraso do áudio no mpv: o do equipamento + o da música (nas com letra do app a música não mexe)."""
+        return float(config.get("atraso_equip") or 0.0) + (0.0 if self._letra_app else self._atraso_musica)
 
     def mudar_atraso(self, d: float | None) -> None:
         """Letra atrasada (+) / adiantada (−) / zerar (None): corrige a música tocando e guarda nela."""
@@ -1827,6 +2329,11 @@ class JanelaPrincipal(QMainWindow):
             return
         novo = 0.0 if d is None else max(-3.0, min(3.0, round(self._atraso_musica + d, 2)))
         self._atraso_musica = novo
+        if self._letra_app:                 # letra desenhada pelo app: anda a letra, a música fica
+            self.bib.definir_atraso_letra(it.video_id, novo)
+            self.tela2.set_atraso_letra(novo)
+            self._mostrar_atraso()
+            return
         if not self.bib.definir_atraso(it.video_id, novo):
             self._atraso_tmp[it.video_id] = novo
         self.tela2.set_atraso(self._atraso_total())
@@ -1905,6 +2412,7 @@ class JanelaPrincipal(QMainWindow):
             b.setEnabled(tocando_agora)
         if not tocando_agora:
             self._atraso_musica = 0.0
+            self._letra_app = False
         self._mostrar_atraso()
         self.b_panico.setChecked(e == "panico")
         if self.fila.atual and tocando:
@@ -2098,6 +2606,12 @@ class JanelaPrincipal(QMainWindow):
         if caixas.quiosque() and not caixas.pedir_pin(self):
             return
         caixas.executar(DialogoConfig(self))
+
+    def biblioteca_mudou(self) -> None:
+        """Entrou música nova (importada): atualiza a aba Biblioteca e a lista da Busca."""
+        self.aba_bib.atualizar()
+        if not self.aba_busca.ed.text().strip():
+            self.aba_busca._mostrar_biblioteca("")
 
     def aplicar_quiosque(self) -> None:
         """Liga/desliga o modo quiosque na hora (tela cheia, botão Sair, sem links pra fora)."""

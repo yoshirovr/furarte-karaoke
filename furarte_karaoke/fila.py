@@ -12,7 +12,8 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from . import caminhos, separacao, ytdlp
+from . import caminhos, importar, separacao, ytdlp
+from .textos import t
 from .biblioteca import Biblioteca
 from .pessoas import Pessoas, chave
 
@@ -276,7 +277,7 @@ class Fila(QObject):
                 w.writerow(["hora", "participante", "musica", "tom", "link"])
                 for h in self.historico:
                     w.writerow([h["hora"], h["participante"], h["titulo"], h.get("tom", 0),
-                                ytdlp.url_video(h["video_id"])])
+                                "" if importar.importado(h["video_id"]) else ytdlp.url_video(h["video_id"])])
         else:
             linhas = [f"🎤 FurArte Karaokê — {datetime.now():%d/%m/%Y}", ""]
             for n, h in enumerate(self.historico, 1):
@@ -298,6 +299,10 @@ class Fila(QObject):
     def _garantir_download(self, item: Item) -> None:
         if self.bib.arquivo(item.video_id):
             self._marcar_pronto(item.video_id)
+            return
+        if importar.importado(item.video_id):      # arquivo importado que sumiu da pasta
+            item.estado, item.erro = "erro", t("import_sumiu")
+            self.item_mudou.emit(item.id)
             return
         item.estado, item.erro = "baixando", ""
         threading.Thread(target=self._baixar, args=(item,), daemon=True).start()

@@ -28,6 +28,13 @@ class Biblioteca:
             if d.get("sem_voz") and not (self.pasta / d["sem_voz"]).is_file():
                 d.pop("sem_voz", None)
                 d.pop("ganho_sem_voz", None)
+            if d.get("thumb") and not (self.pasta / d["thumb"]).is_file():
+                d.pop("thumb", None)
+
+    @staticmethod
+    def _nomes(d: dict) -> list[str]:
+        """Todos os arquivos de uma música na pasta (vídeo/áudio, instrumental, miniatura)."""
+        return [n for n in (d.get("arquivo"), d.get("sem_voz"), d.get("thumb")) if n]
 
     def _salvar(self) -> None:
         tmp = self._arq.with_suffix(".tmp")
@@ -115,6 +122,82 @@ class Biblioteca:
                     self.itens[video_id][k] = antigo[k]
             self._salvar()
 
+    # ------------------------------------------------------------ músicas importadas do computador
+    def registrar_importado(self, video_id: str, arquivo: Path, titulo: str, artista: str, duracao: int,
+                            ganho_db: float, tipo: str, origem: str, thumb: Path | None = None,
+                            letra: str = "", letra_por_cima: bool = False) -> None:
+        with _lock:
+            d = {"titulo": titulo, "canal": artista, "duracao": duracao, "ganho_db": round(ganho_db, 2),
+                 "arquivo": arquivo.name, "baixado_em": time.time(), "vezes": 0,
+                 "importado": True, "tipo": tipo, "origem": origem}
+            if thumb:
+                d["thumb"] = thumb.name
+            if letra:
+                d["letra"] = letra
+            if letra_por_cima:
+                d["letra_por_cima"] = True
+            self.itens[video_id] = d
+            self._salvar()
+
+    def importado(self, video_id: str) -> bool:
+        return bool(self.itens.get(video_id, {}).get("importado"))
+
+    def so_audio(self, video_id: str) -> bool:
+        d = self.itens.get(video_id, {})
+        return bool(d.get("importado")) and d.get("tipo") == "audio"
+
+    def arquivo_thumb(self, video_id: str) -> Path | None:
+        d = self.itens.get(video_id)
+        if d and d.get("thumb"):
+            p = self.pasta / d["thumb"]
+            if p.is_file():
+                return p
+        return None
+
+    def letra(self, video_id: str) -> str:
+        return self.itens.get(video_id, {}).get("letra", "")
+
+    def definir_letra(self, video_id: str, texto: str) -> None:
+        with _lock:
+            if video_id in self.itens:
+                if texto.strip():
+                    self.itens[video_id]["letra"] = texto.strip()
+                else:
+                    self.itens[video_id].pop("letra", None)
+                self._salvar()
+
+    def letra_por_cima(self, video_id: str) -> bool:
+        return bool(self.itens.get(video_id, {}).get("letra_por_cima"))
+
+    def definir_letra_por_cima(self, video_id: str, sim: bool) -> None:
+        with _lock:
+            if video_id in self.itens:
+                if sim:
+                    self.itens[video_id]["letra_por_cima"] = True
+                else:
+                    self.itens[video_id].pop("letra_por_cima", None)
+                self._salvar()
+
+    def mostra_letra(self, video_id: str) -> bool:
+        """Se o app desenha a letra na TV nessa música (só áudio, ou vídeo com "letra por cima")."""
+        d = self.itens.get(video_id, {})
+        return bool(d.get("importado") and d.get("letra")
+                    and (d.get("tipo") == "audio" or d.get("letra_por_cima")))
+
+    def atraso_letra(self, video_id: str) -> float:
+        return float(self.itens.get(video_id, {}).get("atraso_letra", 0.0))
+
+    def definir_atraso_letra(self, video_id: str, seg: float) -> bool:
+        with _lock:
+            if video_id not in self.itens:
+                return False
+            if abs(seg) < 0.001:
+                self.itens[video_id].pop("atraso_letra", None)
+            else:
+                self.itens[video_id]["atraso_letra"] = round(seg, 3)
+            self._salvar()
+            return True
+
     def tocou(self, video_id: str) -> None:
         with _lock:
             if video_id in self.itens:
@@ -122,10 +205,12 @@ class Biblioteca:
                 self.itens[video_id]["ultima_vez"] = time.time()
                 self._salvar()
 
-    def renomear(self, video_id: str, titulo: str) -> None:
+    def renomear(self, video_id: str, titulo: str, artista: str | None = None) -> None:
         with _lock:
             if video_id in self.itens:
                 self.itens[video_id]["titulo"] = titulo
+                if artista is not None:
+                    self.itens[video_id]["canal"] = artista
                 self._salvar()
 
     def buscar(self, termo: str, limite: int = 30) -> list[dict]:
@@ -136,16 +221,27 @@ class Biblioteca:
             if all(p in alvo for p in palavras):
                 out.append({"video_id": vid, "titulo": d["titulo"], "canal": d.get("canal", ""),
                             "duracao": d.get("duracao", 0), "local": True, "vezes": d.get("vezes", 0),
-                            "baixado_em": d.get("baixado_em", 0), "sem_voz": bool(d.get("sem_voz"))})
+                            "baixado_em": d.get("baixado_em", 0), "sem_voz": bool(d.get("sem_voz")),
+                            "importado": bool(d.get("importado")), "tipo": d.get("tipo", "video"),
+                            "letra": bool(d.get("letra"))})
         out.sort(key=lambda x: -x["vezes"])
         return out[:limite]
 
     def tamanho_bytes(self) -> int:
-        return sum(p.stat().st_size for e in ("*.mp4", "*.m4a") for p in self.pasta.glob(e))
+        total = 0
+        for d in list(self.itens.values()):
+            for n in self._nomes(d):
+                try:
+                    total += (self.pasta / n).stat().st_size
+                except OSError:
+                    pass
+        return total
 
     def limpar(self) -> None:
         with _lock:
-            for p in [*self.pasta.glob("*.mp4"), *self.pasta.glob("*.semvoz.m4a")]:
+            nomes = {n for d in self.itens.values() for n in self._nomes(d)}
+            sobras = [*self.pasta.glob("*.mp4"), *self.pasta.glob("*.semvoz.m4a"), *self.pasta.glob("*.parcial")]
+            for p in [*(self.pasta / n for n in nomes), *sobras]:
                 try:
                     p.unlink()
                 except OSError:
@@ -155,12 +251,12 @@ class Biblioteca:
 
     def remover(self, video_id: str) -> None:
         with _lock:
-            for p in (self.arquivo(video_id), self.arquivo_sem_voz(video_id)):
-                if p:
-                    try:
-                        p.unlink()
-                    except OSError:
-                        pass
+            d = self.itens.get(video_id)
+            for n in (self._nomes(d) if d else []):
+                try:
+                    (self.pasta / n).unlink()
+                except OSError:
+                    pass
             self.itens.pop(video_id, None)
             self._salvar()
 
@@ -168,7 +264,7 @@ class Biblioteca:
         nova.mkdir(parents=True, exist_ok=True)
         with _lock:
             for d in self.itens.values():
-                for nome in (d["arquivo"], d.get("sem_voz")):
+                for nome in self._nomes(d):
                     src = self.pasta / nome if nome else None
                     if src and src.is_file():
                         shutil.move(str(src), str(nova / nome))

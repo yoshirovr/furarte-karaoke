@@ -10,7 +10,7 @@ import webbrowser
 from pathlib import Path
 from typing import Callable
 
-from PySide6.QtCore import QEvent, QEventLoop, QObject, QRegularExpression, Qt, QUrl
+from PySide6.QtCore import QEvent, QEventLoop, QObject, QRegularExpression, QSize, Qt, QUrl
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QRegularExpressionValidator
 from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QFrame, QGridLayout, QInputDialog, QLabel,
                                QLineEdit, QMessageBox, QPushButton, QVBoxLayout, QWidget)
@@ -72,6 +72,9 @@ class Camada(QWidget):
                              "color:white; font-weight:bold; padding:6px 10px;"
                              "border-top-left-radius:6px; border-top-right-radius:6px;")
         v.addWidget(titulo)
+        if dlg.testAttribute(Qt.WA_Resized):   # quem pediu um tamanho (lista de importar, seletor…): vale aqui
+            # dentro do layout o resize() some; vira o mínimo, sem passar da janela
+            dlg.setMinimumSize(dlg.size().boundedTo(janela.size() - QSize(60, 90)))
         dlg.setParent(moldura, Qt.Widget)
         v.addWidget(dlg)
         g.addWidget(moldura, 1, 1)
@@ -171,6 +174,18 @@ def salvar_arquivo(parent, titulo: str, caminho: str, filtro: str) -> str:
     if executar(dlg) == QDialog.Accepted and dlg.selectedFiles():
         return dlg.selectedFiles()[0]
     return ""
+
+
+def abrir_arquivos(parent, titulo: str, inicial: str, filtro: str) -> list[str]:
+    if not quiosque():
+        return QFileDialog.getOpenFileNames(parent, titulo, inicial, filtro)[0]
+    dlg = QFileDialog(parent, titulo, inicial, filtro)
+    dlg.setOption(QFileDialog.DontUseNativeDialog, True)
+    dlg.setFileMode(QFileDialog.ExistingFiles)
+    dlg.resize(760, 460)
+    if executar(dlg) == QDialog.Accepted:
+        return dlg.selectedFiles()
+    return []
 
 
 def escolher_pasta(parent, titulo: str, inicial: str) -> str:
