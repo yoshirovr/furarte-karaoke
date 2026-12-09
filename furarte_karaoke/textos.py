@@ -194,7 +194,8 @@ PT = {
     "som_com": "com som", "som_alerta": "O som do computador está desligado: ninguém vai ouvir a música.",
     "wifi_rede": "Rede", "wifi_conectado": "conectado", "wifi_sinal": "sinal", "wifi_nao": "Wi-Fi: não conectado",
     "sinal_otimo": "ótimo", "sinal_bom": "bom", "sinal_razoavel": "razoável", "sinal_ruim": "ruim",
-    "sobre_novidades": "Versão 1.2: ✏ Editar na Biblioteca, vídeos de karaokê na importação, rolagem suave com "
+    "sobre_novidades": "Versão 1.3: música e artista separados nos vídeos do YouTube (com ⇄ pra corrigir), artista na "
+                       "fila e na TV, aba YouTube descarregada depois de 5 min sem uso, vidro fosco atrás dos ícones do topo.\nVersão 1.2: ✏ Editar na Biblioteca, vídeos de karaokê na importação, rolagem suave com "
                        "velocidade nas Configurações e bateria, som e Wi-Fi do computador no topo.\nVersão 1.1: importar músicas do computador (vídeo ou só áudio, arquivos ou pasta) e letra "
                        "na TV pras importadas, sincronizada ou rolando.\nVersão 1.0: modo quiosque com PIN, sincronia "
                        "da letra, trava do tom, Próximos na TV, remoção de voz com IA, Nova noite com desfazer.",
@@ -384,7 +385,8 @@ EN = {
     "som_com": "sound on", "som_alerta": "The computer's sound is off: nobody will hear the music.",
     "wifi_rede": "Network", "wifi_conectado": "connected", "wifi_sinal": "signal", "wifi_nao": "Wi-Fi: not connected",
     "sinal_otimo": "excellent", "sinal_bom": "good", "sinal_razoavel": "fair", "sinal_ruim": "poor",
-    "sobre_novidades": "Version 1.2: ✏ Edit in the Library, karaoke videos when importing, smooth scrolling with a "
+    "sobre_novidades": "Version 1.3: song and artist apart for YouTube videos (with ⇄ to fix), artist in the queue "
+                       "and on the TV, YouTube tab unloaded after 5 min unused, frosted glass behind the top icons.\nVersion 1.2: ✏ Edit in the Library, karaoke videos when importing, smooth scrolling with a "
                        "speed setting and the computer's battery, sound and Wi-Fi at the top.\nVersion 1.1: import songs from the computer (video or audio only, files or a folder) and "
                        "lyrics on the TV for imported songs, synced or scrolling.\nVersion 1.0: kiosk mode with PIN, "
                        "lyrics sync, key lock, Up next on TV, AI vocal removal, New night with undo.",

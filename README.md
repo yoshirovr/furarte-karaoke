@@ -12,6 +12,7 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 
 ### O que ele faz
 - **Busca** de karaokês do YouTube (com miniaturas) e aba com o **YouTube de verdade** pra navegar — escolheu o vídeo, clica em **Adicionar à fila** e digita o nome de quem vai cantar (Enter já confirma).
+- **Música e artista separados**: o título do vídeo ("Tim Maia - Gostava Tanto de Você (Karaokê)") vira música + artista, sem o que está entre parênteses. Pra saber qual lado é o artista, o app olha o nome do canal e os artistas que já estão na biblioteca; sem pista, usa "Artista - Música" (o KaraFun, que faz ao contrário, já é reconhecido). Na hora de adicionar dá pra corrigir o **Artista** (com sugestões da biblioteca) ou trocar os dois com **⇄**, e a correção fica guardada na biblioteca. O artista aparece na fila e na TV (cartaz do próximo, faixas e painel Próximos).
 - **Fila** em ordem de chegada; dá pra **arrastar** pra reordenar. Avisa se a pessoa já tem música na fila.
 - Os vídeos são **baixados** em segundo plano (sem anúncio na hora de cantar) e ficam numa **biblioteca** — da próxima vez aparecem primeiro e tocam sem internet. Se a vez chegar antes de terminar de baixar, toca direto da internet.
 - **Tom** (♭/♯, de −6 a +6 semitons) por música, e dá pra mudar **ao vivo**, no meio da música.
@@ -26,6 +27,7 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
   - **rápido (sem IA)**: um filtro tira na hora o que está no centro do som, onde quase sempre fica a voz. Não precisa esperar nada; em algumas músicas a voz só fica mais baixa. O botão **Voz guia** (V) desliga o filtro ao vivo.
   - **IA**: o app faz a versão sem voz depois de baixar (modelo MDX-Net do Ultimate Vocal Remover, roda no próprio PC; na primeira vez baixa o modelo, ~64 MB). A original continua guardada e o botão **Voz guia** (V) liga a voz de volta ao vivo. Enquanto a IA trabalha, a pessoa continua no topo da fila e a vez passa pro próximo que está pronto.
     No Windows dá pra ligar a IA na placa de vídeo em **Configurações** (qualquer placa com DirectX 12): uma música de 5 min fica pronta em menos de 1 min, em vez de uns 3 no processador.
+- A aba **YouTube** é descarregada se ninguém voltar nela em 5 minutos (libera memória e para o som que estava lá); ao voltar, ela reabre na mesma página.
 - Aba **Biblioteca** com todas as músicas já baixadas e barra de pesquisa (ordem: mais cantadas, mais recentes ou A–Z).
 - **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv). Dois cliques numa música do histórico colocam ela na fila de novo, e dá pra mudar antes quem canta, o nome e o tom.
 - **Próximos na TV**: o vídeo encolhe um pouco e a lista dos próximos a cantar entra pela direita, com animação. Sozinha ela aparece só no começo de cada música (tempo nas Configurações); o botão **📋 Próximos na TV** (ou a tecla P) deixa ela fixa o tempo todo.
@@ -41,6 +43,9 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - **Estado do computador** no cabeçalho azul (só mostra, não mexe em nada): bateria (uma por bateria no Linux, com carregando/descarregando/parada; vermelha abaixo de 15% descarregando), o som da saída que o app usa (volume; 🔇 vermelho se estiver mudo) e o sinal do Wi-Fi (passe o mouse pra ver rede e qualidade). No Linux lê `/sys/class/power_supply`, `pactl` e `nmcli`; o que o computador não tem não aparece.
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
+
+### Novidades da versão 1.3
+Os últimos pedidos do Paulo antes do grande dia: **música e artista separados** também nos vídeos do YouTube (a biblioteca ajuda a achar o lado do artista e o que está entre parênteses sai), campo **Artista** com ⇄ na hora de adicionar, o **artista na fila e na TV**, a **aba YouTube descarregada** depois de 5 minutos sem uso e um **vidro fosco** atrás dos ícones de bateria, som e Wi-Fi (pra ler bem quando as nuvens passam). As músicas que já estavam na biblioteca são arrumadas uma vez ao atualizar.
 
 ### Novidades da versão 1.2
 Pedidos do Paulo: botão **✏ Editar…** na Biblioteca (pra todas as músicas), **vídeos de karaokê** reconhecidos na importação (sem letra por cima), **rolagem suave** com ajuste de velocidade e o **estado do computador** no topo (baterias, som e Wi-Fi), pensado pro Linux.
@@ -100,6 +105,7 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 
 ### Features
 - **Search** YouTube karaoke videos (with thumbnails), plus a tab with the **real YouTube** to browse. Pick a video, click **Add to queue** and type the singer's name (Enter confirms).
+- **Song and artist apart**: the video title ("Tim Maia - Gostava Tanto de Você (Karaoke)") becomes song + artist, without what's in parentheses. To find which side is the artist, the app looks at the channel name and the artists already in the library; with no clue it uses "Artist - Song" (KaraFun, which does it the other way round, is recognized). When adding you can fix the **Artist** (with suggestions from the library) or swap both with **⇄**, and the fix is saved in the library. The artist shows in the queue and on the TV (up next screen, bars and Up next panel).
 - **Queue** in arrival order, with **drag** to reorder. It warns you when someone already has a song in the queue.
 - Videos are **downloaded** in the background, so there are no ads while people sing. They stay in a **library**, show up first next time and play offline. If someone's turn comes before the download finishes, the video streams instead.
 - **Key change** per song (♭/♯, −6 to +6 semitones), which also works **live**, mid-song.
@@ -114,6 +120,7 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
   - **quick (no AI)**: a filter instantly removes whatever is in the center of the mix, where the vocals almost always are. No waiting; on some songs the vocals just get quieter. The **Guide vocals** button (V) turns the filter off live.
   - **AI**: the app makes a no-vocals version after downloading it (Ultimate Vocal Remover's MDX-Net model, running on your own PC; the model, ~64 MB, downloads the first time). The original is kept, and the **Guide vocals** button (V) brings the voice back live. While the AI works, that singer stays at the top of the queue and the next ready singer goes first.
     On Windows you can run the AI on the graphics card in **Settings** (any DirectX 12 card): a 5-min song is ready in under 1 min instead of about 3 on the processor.
+- The **YouTube** tab is unloaded if nobody goes back to it within 5 minutes (frees memory and stops any sound there); going back reopens the same page.
 - A **Library** tab with every downloaded song and a search bar (sort by most sung, newest or A–Z).
 - **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export. Double-click a song in the history to queue it again, after adjusting the singer, title and key.
 - **Up next on TV**: the video shrinks a little and the list of the next singers slides in from the right. On its own it only shows at the start of each song (time in Settings); the **📋 Up next on TV** button (or the P key) keeps it there all the time.
@@ -129,6 +136,9 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - **Computer status** in the blue header (display only, changes nothing): battery (one per battery on Linux, with charging/discharging/not charging; red below 15% while discharging), the sound of the output the app uses (volume; red 🔇 when muted) and the Wi-Fi signal (hover to see the network and quality). On Linux it reads `/sys/class/power_supply`, `pactl` and `nmcli`; whatever the computer doesn't have stays hidden.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
+
+### What's new in 1.3
+Paulo's last requests before the big day: **song and artist apart** for YouTube videos too (the library helps find the artist's side and anything in parentheses goes away), an **Artist** field with ⇄ when adding, the **artist in the queue and on the TV**, the **YouTube tab unloaded** after 5 minutes unused and a **frosted glass** behind the battery, sound and Wi-Fi icons (easy to read when clouds pass by). Songs already in the library are fixed once when updating.
 
 ### What's new in 1.2
 Paulo's requests: an **✏ Edit…** button in the Library (for every song), **karaoke videos** recognized when importing (no lyrics on top), **smooth scrolling** with a speed setting and the **computer status** at the top (batteries, sound and Wi-Fi), made with Linux in mind.

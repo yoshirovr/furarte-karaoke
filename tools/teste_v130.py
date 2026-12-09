@@ -123,6 +123,24 @@ def caixa():
 
 # ------------------------------------------------------------ passos
 def p_migrou():
+    from furarte_karaoke import sistema
+    j.painel_sis.parar()
+    j.painel_sis._mostrar(sistema.Estado(baterias=[sistema.Bateria("BAT0", 80, "carregando")],
+                                         som=sistema.Som("Fone", 92, False), wifi=sistema.WiFi(True, "Casa", 70)))
+    j.cab.layout().activate()
+    QApplication.processEvents()
+    j.cab._timer.stop()                 # céu parado pra comparar com e sem o vidro
+    img = j.cab.grab().toImage()
+    j.cab.vidro = None
+    sem = j.cab.grab().toImage()
+    j.cab.vidro = j.painel_sis
+    j.cab._timer.start(80)
+    g = j.painel_sis.geometry()
+    k = img.devicePixelRatio()
+    pt = (int((g.left() - 2) * k), int(g.center().y() * k))   # dentro do vidro, antes do 1º ícone
+    a, b = img.pixelColor(*pt), sem.pixelColor(*pt)
+    conferir(a != b and a.lightness() <= b.lightness(), f"vidro fosco atrás dos ícones ({a.name()} x sem vidro {b.name()}, {g.getRect()})")
+    img.save(os.path.join(saida, "m0_cabecalho.png"))
     bi = j.bib.itens
     conferir((bi["tstv130a001"]["titulo"], bi["tstv130a001"]["canal"]) == ("Gostava Tanto de Você", "Tim Maia"),
              f"antiga 'Artista - Música' separada ({bi['tstv130a001']['titulo']!r} / {bi['tstv130a001']['canal']!r})")

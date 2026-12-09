@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSize, Qt, QTimer, QUrl, Signal
 from PySide6.QtGui import (QTextLayout, QTextOption, QAction, QColor, QIcon, QImage, QKeySequence, QLinearGradient,
-                           QPainter, QPixmap)
+                           QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtNetwork import QNetworkAccessManager, QNetworkReply, QNetworkRequest
 from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDoubleSpinBox, QApplication, QCheckBox, QComboBox, QCompleter, QDialog,
                                QDialogButtonBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout,
@@ -212,12 +212,46 @@ class Cabecalho(QWidget):
         h.setContentsMargins(0, 0, 12, 0)
         h.addStretch(1)
         self.botoes = h
+        self.vidro: QWidget | None = None      # ganha um vidro fosco atrás (ícones do computador)
+
+    def _desenhar_vidro(self, p: QPainter, ceu: QRectF, tempo: float) -> None:
+        """Vidro fosco atrás dos ícones: o céu dali desenhado pequeno e ampliado (fica desfocado) + um véu azul."""
+        w = self.vidro
+        if w is None or not w.isVisible() or w.width() < 4:
+            return
+        g = QRectF(w.geometry())
+        alvo = QRectF(g.left() - 4, g.center().y() - 19, g.width() - 2, 38)   # o painel já tem 10 px de margem à direita
+        if alvo.width() < 8:
+            return
+        esc = 1 / 10
+        img = QImage(max(2, int(alvo.width() * esc) + 2), max(2, int(alvo.height() * esc) + 2),
+                     QImage.Format_ARGB32_Premultiplied)
+        img.fill(Qt.transparent)
+        q = QPainter(img)
+        q.setRenderHint(QPainter.Antialiasing)
+        q.scale(esc, esc)
+        q.translate(-alvo.left(), -alvo.top())
+        self.ceu.desenhar(q, ceu, tempo)
+        q.end()
+        img = img.scaled(int(alvo.width() / 2), int(alvo.height() / 2), Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+        cam = QPainterPath()
+        cam.addRoundedRect(alvo, 12, 12)
+        p.save()
+        p.setClipPath(cam)
+        p.drawImage(alvo, img)
+        p.fillPath(cam, QColor(18, 52, 130, 95))
+        p.restore()
+        p.setPen(QPen(QColor(255, 255, 255, 70), 1))
+        p.drawPath(cam)
 
     def paintEvent(self, _e) -> None:
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         r = QRectF(self.rect())
-        self.ceu.desenhar(p, QRectF(0, -r.height() * 2, r.width(), r.height() * 4), (time.monotonic() - self._t0) * 0.4)
+        ceu = QRectF(0, -r.height() * 2, r.width(), r.height() * 4)
+        tempo = (time.monotonic() - self._t0) * 0.4
+        self.ceu.desenhar(p, ceu, tempo)
+        self._desenhar_vidro(p, ceu, tempo)
         # borda de baixo laranja tipo barra do XP
         g = QLinearGradient(0, r.bottom() - 4, 0, r.bottom())
         g.setColorAt(0, QColor("#F8B33A"))
@@ -1911,6 +1945,7 @@ class JanelaPrincipal(QMainWindow):
         self.b_sair.setVisible(caixas.quiosque())
         self.painel_sis = PainelSistema()      # baterias, som e Wi-Fi do computador (só mostra)
         self.cab.botoes.addWidget(self.painel_sis)
+        self.cab.vidro = self.painel_sis
         self.cab.botoes.addWidget(b_conf)
         self.cab.botoes.addWidget(b_sobre)
         self.cab.botoes.addWidget(self.b_sair)
