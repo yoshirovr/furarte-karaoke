@@ -217,6 +217,19 @@ class Fila(QObject):
         self.item_mudou.emit(item_id)
         self.mudou.emit()
 
+    def renomear_musica(self, video_id: str, titulo: str, canal: str) -> int:
+        """Nome novo de uma música da biblioteca: muda também em quem está esperando na fila
+        (o histórico da noite fica como estava). Devolve quantos itens mudaram."""
+        n = 0
+        for it in self.itens:
+            if it.video_id == video_id and (it.titulo, it.canal) != (titulo, canal):
+                it.titulo, it.canal = titulo, canal
+                n += 1
+        if n:
+            self.salvar()
+            self.mudou.emit()
+        return n
+
     def renomear_pessoa(self, antigo: str, novo: str) -> None:
         """Renomeia no cadastro e em quem já está na fila."""
         novo = self.pessoas.renomear(antigo, novo)

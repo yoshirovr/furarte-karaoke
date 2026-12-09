@@ -17,10 +17,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDoubleSpinB
                                QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, importar, letra, separacao, textos, ytdlp
+from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, importar, letra, rolagem, separacao, textos, ytdlp
 from .biblioteca import Biblioteca
 from .fila import TOM_MAX, TOM_MIN, Fila, Item
 from .pessoas import chave
+from .painel_sistema import PainelSistema
 from .player import Tela2
 from .textos import t
 
@@ -450,6 +451,7 @@ class AbaBusca(QWidget):
         self.ck.toggled.connect(lambda x: config.set("busca_add_karaoke", x))
         v.addWidget(self.ck)
         self.lista = QListWidget()
+        rolagem.aplicar(self.lista)
         self.lista.setIconSize(QSize(128, 72))
         self.lista.setSpacing(2)
         self.lista.setAlternatingRowColors(True)
@@ -644,6 +646,7 @@ class AbaYouTube(QWidget):
 
 class AbaBiblioteca(QWidget):
     adicionar = Signal(str, str, str, int)
+    editada = Signal(str)            # video_id: nome/artista/letra mudaram no ✏ Editar…
 
     ORDENS = ("ordem_cantadas", "ordem_recentes", "ordem_az")
 
@@ -662,6 +665,7 @@ class AbaBiblioteca(QWidget):
         h.addWidget(self.cb_ordem)
         v.addLayout(h)
         self.lista = QListWidget()
+        rolagem.aplicar(self.lista)
         self.lista.setIconSize(QSize(128, 72))
         self.lista.setSpacing(2)
         self.lista.setAlternatingRowColors(True)
@@ -681,10 +685,11 @@ class AbaBiblioteca(QWidget):
         self.b_remover.clicked.connect(self._remover)
         self.b_add = botao("➕ " + t("adicionar"), "verde")
         self.b_add.clicked.connect(lambda: self._add(self.lista.currentItem()))
-        self.b_letra = botao(t("letra_botao"))
-        self.b_letra.clicked.connect(self._letra)
+        self.b_editar = botao(t("editar_botao"), dica=t("editar_dica"))
+        self.b_editar.clicked.connect(self._editar)
+        self.b_letra = self.b_editar          # nome antigo (v1.1)
         hb.addWidget(self.b_remover)
-        hb.addWidget(self.b_letra)
+        hb.addWidget(self.b_editar)
         hb.addStretch(1)
         hb.addWidget(self.b_add)
         v.addLayout(hb)
@@ -713,6 +718,7 @@ class AbaBiblioteca(QWidget):
                       d.get("canal") or "", fmt_tempo(d["duracao"]) if d.get("duracao") else "",
                       t("bib_vezes", n=d["vezes"]) if d.get("vezes") else "",
                       "🎤 " + t("sem_voz_badge") if d.get("sem_voz") else "",
+                      t("import_karaoke") if d.get("karaoke") else "",
                       "📝" if d.get("letra") else ""]
             it = QListWidgetItem(f"{d['titulo']}\n" + "  ·  ".join(x for x in partes if x))
             it.setData(Qt.UserRole, d)
@@ -737,16 +743,15 @@ class AbaBiblioteca(QWidget):
         tem = it is not None
         self.b_add.setEnabled(tem)
         self.b_remover.setEnabled(tem)
-        imp = bool(tem and it.data(Qt.UserRole).get("importado"))
-        self.b_letra.setEnabled(imp)
-        self.b_letra.setToolTip("" if imp else t("letra_so_importadas"))
+        self.b_editar.setEnabled(tem)
 
-    def _letra(self) -> None:
+    def _editar(self) -> None:
         it = self.lista.currentItem()
         d = it.data(Qt.UserRole) if it else None
-        if d and d.get("importado"):
-            if caixas.executar(DialogoLetra(self, self.bib, d["video_id"])) == QDialog.Accepted:
+        if d and d["video_id"] in self.bib.itens:
+            if caixas.executar(DialogoEditar(self, self.bib, d["video_id"])) == QDialog.Accepted:
                 self.atualizar()
+                self.editada.emit(d["video_id"])
 
     def _mini_chegou(self, vid: str, pm: QPixmap) -> None:
         for i in range(self.lista.count()):
@@ -791,6 +796,7 @@ class AbaPessoas(QWidget):
         h.addWidget(b_novo)
         v.addLayout(h)
         self.tab = QTableWidget(0, 4)
+        rolagem.aplicar(self.tab)
         self.tab.setHorizontalHeaderLabels([t("pessoa_nome"), t("pessoa_cantou"), t("pessoa_ultima_vez"),
                                             t("pessoa_ultima_musica")])
         self.tab.horizontalHeader().setSectionResizeMode(3, QHeaderView.Stretch)
@@ -886,6 +892,7 @@ class AbaHistorico(QWidget):
         dica.setStyleSheet("color:#4B3FA8;")
         v.addWidget(dica)
         self.tab = QTableWidget(0, 4)
+        rolagem.aplicar(self.tab)
         self.tab.setHorizontalHeaderLabels([t("hist_hora"), t("hist_quem"), t("hist_musica"), t("tom")])
         self.tab.horizontalHeader().setSectionResizeMode(2, QHeaderView.Stretch)
         self.tab.verticalHeader().setVisible(False)
@@ -1058,7 +1065,7 @@ class DialogoImportar(QDialog):
     _prog = Signal(float, str)
     _fim = Signal(int, list, bool)        # importadas, erros, cancelou
 
-    C_MUS, C_ART, C_TIPO, C_LETRA, C_CIMA, C_AVISO = range(6)
+    C_MUS, C_ART, C_TIPO, C_KARA, C_LETRA, C_CIMA, C_AVISO = range(7)
 
     def __init__(self, parent, bib: Biblioteca, entradas: list[Path]) -> None:
         super().__init__(parent)
@@ -1071,14 +1078,15 @@ class DialogoImportar(QDialog):
         self._fila_letra: queue.Queue = queue.Queue()
         self._total = 0
         self.setWindowTitle(t("importar_titulo"))
-        self.resize(940, 560)
+        self.resize(1000, 560)
         v = QVBoxLayout(self)
         self.lb = QLabel("⏳ " + t("import_procurando"))
         self.lb.setWordWrap(True)
         v.addWidget(self.lb)
-        self.tab = QTableWidget(0, 6)
+        self.tab = QTableWidget(0, 7)
+        rolagem.aplicar(self.tab)
         self.tab.setHorizontalHeaderLabels([t("import_col_musica"), t("import_col_artista"), t("import_col_tipo"),
-                                            t("import_col_letra"), t("import_col_por_cima"), t("import_col_aviso")])
+                                            t("import_col_karaoke"), t("import_col_letra"), t("import_col_por_cima"), t("import_col_aviso")])
         self.tab.verticalHeader().setVisible(False)
         self.tab.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.tab.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed
@@ -1088,7 +1096,7 @@ class DialogoImportar(QDialog):
         hh.setSectionResizeMode(self.C_MUS, QHeaderView.Stretch)
         hh.setSectionResizeMode(self.C_ART, QHeaderView.Interactive)
         self.tab.setColumnWidth(self.C_ART, 190)
-        for c in (self.C_TIPO, self.C_LETRA, self.C_CIMA, self.C_AVISO):
+        for c in (self.C_TIPO, self.C_KARA, self.C_LETRA, self.C_CIMA, self.C_AVISO):
             hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
         self.tab.itemChanged.connect(self._mudou)
         v.addWidget(self.tab, 1)
@@ -1136,7 +1144,8 @@ class DialogoImportar(QDialog):
             musica, artista = importar.adivinhar(a, sonda.tags)
             if self._cancelar.is_set():
                 return
-            self._linha.emit(i, {"arq": a, "sonda": sonda, "vid": vid, "musica": musica, "artista": artista})
+            self._linha.emit(i, {"arq": a, "sonda": sonda, "vid": vid, "musica": musica, "artista": artista,
+                                 "karaoke": sonda.tipo == "video" and importar.eh_karaoke(a, sonda.tags)})
         self._sondou_fim.emit()
 
     def _buscar_letras(self) -> None:
@@ -1197,6 +1206,13 @@ class DialogoImportar(QDialog):
         if s.ok:
             tipo = (t("import_video") if s.tipo == "video" else t("import_audio")) + f" · {fmt_tempo(s.duracao)}"
         self.tab.setItem(r, self.C_TIPO, self._celula(tipo))
+        kara = self._celula("")
+        if d["ok"] and s.tipo == "video":        # vídeo que já é de karaokê: palpite pelo nome, dá pra desmarcar
+            kara.setText(t("import_karaoke"))
+            kara.setFlags(kara.flags() | Qt.ItemIsUserCheckable)
+            kara.setCheckState(Qt.Checked if d.get("karaoke") else Qt.Unchecked)
+            kara.setToolTip(t("import_karaoke_dica"))
+        self.tab.setItem(r, self.C_KARA, kara)
         self.tab.setItem(r, self.C_LETRA, self._celula(""))
         cima = self._celula("")
         if d["ok"] and s.tipo == "video":
@@ -1205,8 +1221,10 @@ class DialogoImportar(QDialog):
             cima.setToolTip(t("letra_por_cima_dica"))
         self.tab.setItem(r, self.C_CIMA, cima)
         self.tab.setItem(r, self.C_AVISO, self._celula(aviso))
+        if d["ok"] and self._karaoke(r):
+            self._aplicar_karaoke(r)
         if not d["ok"]:
-            for c in range(6):
+            for c in range(7):
                 self.tab.item(r, c).setForeground(QColor("#9A9A9A"))
         elif aviso:
             self.tab.item(r, self.C_AVISO).setForeground(QColor("#B25A00"))
@@ -1221,8 +1239,30 @@ class DialogoImportar(QDialog):
         if self._total:
             self.lb.setText(t("import_dica"))
 
+    def _karaoke(self, r: int) -> bool:
+        it = self.tab.item(r, self.C_KARA)
+        return bool(it and it.flags() & Qt.ItemIsUserCheckable and it.checkState() == Qt.Checked)
+
+    def _aplicar_karaoke(self, r: int) -> None:
+        """Marcou/desmarcou "karaokê": a letra vem no vídeo (não busca, sem faixa por cima) ou volta a buscar."""
+        cima = self.tab.item(r, self.C_CIMA)
+        self._montando = True
+        if self._karaoke(r):
+            self.linhas[r]["ver"] += 1            # a busca que estava andando não vale mais
+            self.tab.item(r, self.C_LETRA).setText(t("import_letra_no_video"))
+            cima.setCheckState(Qt.Unchecked)
+            cima.setFlags(cima.flags() & ~Qt.ItemIsEnabled)
+        else:
+            cima.setFlags(cima.flags() | Qt.ItemIsEnabled)
+            self.tab.item(r, self.C_LETRA).setText("")
+        self._montando = False
+        if not self._karaoke(r) and self._marcada(r):
+            self._pedir_letra(r)
+
     def _pedir_letra(self, r: int) -> None:
         d = self.linhas[r]
+        if self._karaoke(r):
+            return
         d["ver"] += 1
         d["pedido"] = (self.tab.item(r, self.C_MUS).text().strip(), self.tab.item(r, self.C_ART).text().strip())
         self._montando = True
@@ -1247,7 +1287,9 @@ class DialogoImportar(QDialog):
         r, c = it.row(), it.column()
         if r >= len(self.linhas) or not self.linhas[r]["ok"]:
             return
-        if c in (self.C_MUS, self.C_ART):
+        if c == self.C_KARA:
+            self._aplicar_karaoke(r)
+        elif c in (self.C_MUS, self.C_ART):
             d = self.linhas[r]
             atual = (self.tab.item(r, self.C_MUS).text().strip(), self.tab.item(r, self.C_ART).text().strip())
             if self._marcada(r) and atual != d.get("pedido"):
@@ -1265,7 +1307,7 @@ class DialogoImportar(QDialog):
         self.b_ok.setEnabled(n > 0 and not self._importando)
         for r in range(self.tab.rowCount()):        # marcou uma que ainda não tinha letra procurada
             d = self.linhas[r]
-            if self._marcada(r) and d["ver"] == 0:
+            if self._marcada(r) and d["ver"] == 0 and not self._karaoke(r):
                 self._pedir_letra(r)
 
     def _marcar_todas(self) -> None:
@@ -1285,12 +1327,14 @@ class DialogoImportar(QDialog):
                 continue
             d = self.linhas[r]
             cima = self.tab.item(r, self.C_CIMA)
+            kara = self._karaoke(r)
             jobs.append({
                 "arq": d["arq"], "vid": d["vid"], "sonda": d["sonda"],
                 "musica": self.tab.item(r, self.C_MUS).text().strip() or d["arq"].stem,
                 "artista": self.tab.item(r, self.C_ART).text().strip(),
-                "letra": d["letra"] if d["letra_ver"] == d["ver"] and d["letra"] is not None else None,
-                "por_cima": bool(cima.flags() & Qt.ItemIsUserCheckable and cima.checkState() == Qt.Checked),
+                "letra": "" if kara else d["letra"] if d["letra_ver"] == d["ver"] and d["letra"] is not None else None,
+                "por_cima": not kara and bool(cima.flags() & Qt.ItemIsUserCheckable and cima.checkState() == Qt.Checked),
+                "karaoke": kara,
             })
         if not jobs:
             return
@@ -1327,7 +1371,8 @@ class DialogoImportar(QDialog):
                         txt = ""
                 self.bib.registrar_importado(j["vid"], destino, j["musica"], j["artista"],
                                              int(round(j["sonda"].duracao)), ganho, j["sonda"].tipo,
-                                             j["arq"].name, thumb if tem_thumb else None, txt, j["por_cima"])
+                                             j["arq"].name, thumb if tem_thumb else None, txt, j["por_cima"],
+                                             j["karaoke"])
                 feitas += 1
             except importar.Cancelado:
                 break
@@ -1369,17 +1414,19 @@ class DialogoImportar(QDialog):
         super().reject()
 
 
-class DialogoLetra(QDialog):
-    """Letra de uma música importada: buscar de novo, colar ou editar (e a faixa por cima do vídeo)."""
+class DialogoEditar(QDialog):
+    """✏ Editar… da Biblioteca: nome e artista de qualquer música; nas importadas também a letra
+    (buscar de novo, colar ou editar), a faixa por cima do vídeo e a marca de vídeo de karaokê."""
     _achou = Signal(int, object, str)
 
     def __init__(self, parent, bib: Biblioteca, video_id: str) -> None:
         super().__init__(parent)
         self.bib, self.vid = bib, video_id
         d = bib.itens.get(video_id, {})
+        self.imp = bool(d.get("importado"))
         self._ver = 0
-        self.setWindowTitle(f"{t('letra_titulo')} — {d.get('titulo', '')}")
-        self.resize(620, 600)
+        self.setWindowTitle(f"{t('editar_titulo')} — {d.get('titulo', '')}")
+        self.resize(620, 620 if self.imp else 220)
         v = QVBoxLayout(self)
         form = QFormLayout()
         self.ed_mus = QLineEdit(d.get("titulo", ""))
@@ -1387,32 +1434,58 @@ class DialogoLetra(QDialog):
         form.addRow(t("import_col_musica") + ":", self.ed_mus)
         form.addRow(t("import_col_artista") + ":", self.ed_art)
         v.addLayout(form)
+        self.ck_karaoke = QCheckBox(t("editar_karaoke"))
+        self.ck_karaoke.setToolTip(t("editar_karaoke_dica"))
+        self.ck_karaoke.setChecked(bib.karaoke(video_id))
+        self.ck_karaoke.setVisible(self.imp and not bib.so_audio(video_id))
+        v.addWidget(self.ck_karaoke)
+        # a parte da letra (só nas importadas que não são vídeo de karaokê)
+        self.caixa_letra = QWidget()
+        vl = QVBoxLayout(self.caixa_letra)
+        vl.setContentsMargins(0, 0, 0, 0)
         hb = QHBoxLayout()
         self.b_buscar = botao(t("letra_buscar"))
         self.b_buscar.clicked.connect(self._buscar)
+        hb.addWidget(QLabel(f"<b>{t('letra_titulo')}</b>"))
         hb.addWidget(self.b_buscar)
         self.status = QLabel()
         self.status.setWordWrap(True)
         hb.addWidget(self.status, 1)
-        v.addLayout(hb)
+        vl.addLayout(hb)
         dica = QLabel(t("letra_dica"))
         dica.setWordWrap(True)
         dica.setStyleSheet("color:#555;")
-        v.addWidget(dica)
+        vl.addWidget(dica)
         self.texto = QPlainTextEdit(bib.letra(video_id))
-        v.addWidget(self.texto, 1)
+        vl.addWidget(self.texto, 1)
         self.ck_cima = QCheckBox(t("letra_por_cima"))
         self.ck_cima.setToolTip(t("letra_por_cima_dica"))
         self.ck_cima.setChecked(bib.letra_por_cima(video_id))
         self.ck_cima.setVisible(not bib.so_audio(video_id))
-        v.addWidget(self.ck_cima)
+        vl.addWidget(self.ck_cima)
+        v.addWidget(self.caixa_letra, 1)
+        self.lb_yt = QLabel(t("editar_so_nome"))
+        self.lb_yt.setWordWrap(True)
+        self.lb_yt.setStyleSheet("color:#555;")
+        self.lb_yt.setVisible(not self.imp)
+        v.addWidget(self.lb_yt)
+        if not self.imp:
+            v.addStretch(1)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
         self._achou.connect(self._chegou)
-        if not self.texto.toPlainText().strip():
+        self.ck_karaoke.toggled.connect(lambda _c: self._ver_letra())
+        self._ver_letra()
+        if self._mostra_letra() and not self.texto.toPlainText().strip():
             QTimer.singleShot(0, self._buscar)
+
+    def _mostra_letra(self) -> bool:
+        return self.imp and not self.ck_karaoke.isChecked()
+
+    def _ver_letra(self) -> None:
+        self.caixa_letra.setVisible(self._mostra_letra())
 
     def _buscar(self) -> None:
         self._ver += 1
@@ -1443,12 +1516,20 @@ class DialogoLetra(QDialog):
     def accept(self) -> None:
         d = self.bib.itens.get(self.vid, {})
         mus, art = self.ed_mus.text().strip(), self.ed_art.text().strip()
-        if mus and (mus != d.get("titulo") or art != d.get("canal", "")):
+        if not mus:
+            self.ed_mus.setFocus()
+            return
+        if mus != d.get("titulo") or art != d.get("canal", ""):
             self.bib.renomear(self.vid, mus, art)
-        self.bib.definir_letra(self.vid, self.texto.toPlainText())
-        if not self.bib.so_audio(self.vid):
-            self.bib.definir_letra_por_cima(self.vid, self.ck_cima.isChecked())
+        if self.imp:
+            self.bib.definir_letra(self.vid, self.texto.toPlainText())
+            if not self.bib.so_audio(self.vid):
+                self.bib.definir_karaoke(self.vid, self.ck_karaoke.isChecked())
+                self.bib.definir_letra_por_cima(self.vid, self.ck_cima.isChecked() and not self.ck_karaoke.isChecked())
         super().accept()
+
+
+DialogoLetra = DialogoEditar      # nome antigo (v1.1)
 
 
 # ---------------------------------------------------------------- configurações
@@ -1509,6 +1590,12 @@ class DialogoConfig(QDialog):
         self.sp_atraso.setValue(float(config.get("atraso_equip") or 0.0))
         self.sp_atraso.setToolTip(t("atraso_equip_dica"))
         f.addRow(t("atraso_equip") + ":", self.sp_atraso)
+        self.cb_rolagem = QComboBox()
+        for k in rolagem.VELOCIDADES:
+            self.cb_rolagem.addItem(t("rol_" + k), k)
+        self.cb_rolagem.setCurrentIndex(max(0, self.cb_rolagem.findData(config.get("rolagem") or rolagem.PADRAO)))
+        self.cb_rolagem.setToolTip(t("rolagem_dica"))
+        f.addRow(t("rolagem") + ":", self.cb_rolagem)
         v.addLayout(f)
         self.ck_tada = QCheckBox(t("som_tada"))
         self.ck_tada.setChecked(bool(config.get("som_tada")))
@@ -1676,6 +1763,7 @@ class DialogoConfig(QDialog):
         config.set("tela_karaoke", self.cb_tela.currentData())
         if self.cb_audio.currentData() != config.get("audio_device"):
             self.janela.tela2.definir_saida_audio(self.cb_audio.currentData())
+            self.janela.painel_sis.atualizar_agora()
         config.set("qualidade", self.cb_qual.currentData())
         config.set("segundos_cantando", self.sp_cant.value())
         config.set("segundos_proximo", self.sp_prox.value())
@@ -1686,6 +1774,7 @@ class DialogoConfig(QDialog):
             if self.janela.fila.atual:
                 self.janela.tela2.set_atraso(self.janela._atraso_total())
             self.janela._mostrar_atraso()
+        config.set("rolagem", self.cb_rolagem.currentData())
         config.set("som_tada", self.ck_tada.isChecked())
         config.set("marca_dagua", self.ck_marca.isChecked())
         config.set("verificar_updates", self.ck_upd.isChecked())
@@ -1771,6 +1860,8 @@ class JanelaPrincipal(QMainWindow):
         self.b_sair = botao(t("sair"), "panico", t("sair_dica"))
         self.b_sair.clicked.connect(self.sair)
         self.b_sair.setVisible(caixas.quiosque())
+        self.painel_sis = PainelSistema()      # baterias, som e Wi-Fi do computador (só mostra)
+        self.cab.botoes.addWidget(self.painel_sis)
         self.cab.botoes.addWidget(b_conf)
         self.cab.botoes.addWidget(b_sobre)
         self.cab.botoes.addWidget(self.b_sair)
@@ -1833,6 +1924,7 @@ class JanelaPrincipal(QMainWindow):
             self.abas.addTab(self.aba_yt, "▶ " + t("tab_youtube"))
         self.aba_bib = AbaBiblioteca(self.bib, self.minis, self._video_tocando)
         self.aba_bib.adicionar.connect(self.pedir_adicionar)
+        self.aba_bib.editada.connect(self._musica_editada)
         self.abas.addTab(self.aba_bib, "💾 " + t("tab_biblioteca"))
         self.aba_pessoas = AbaPessoas(self.fila)
         self.abas.addTab(self.aba_pessoas, "👥 " + t("tab_pessoas"))
@@ -1988,6 +2080,7 @@ class JanelaPrincipal(QMainWindow):
 
         cx_fila, vf, self.lb_titulo_fila = caixa_xp("📋 " + t("fila"), "fila")
         self.lista = QListWidget()
+        rolagem.aplicar(self.lista)
         self.lista.setObjectName("fila")
         self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.lista.setDragDropMode(QAbstractItemView.InternalMove)
@@ -2607,6 +2700,14 @@ class JanelaPrincipal(QMainWindow):
             return
         caixas.executar(DialogoConfig(self))
 
+    def _musica_editada(self, video_id: str) -> None:
+        """✏ Editar… mudou uma música: quem está esperando na fila (e a TV) passa a usar o nome novo."""
+        d = self.bib.itens.get(video_id)
+        if d:
+            self.fila.renomear_musica(video_id, d["titulo"], d.get("canal", ""))
+        if not self.aba_busca.ed.text().strip():
+            self.aba_busca._mostrar_biblioteca("")
+
     def biblioteca_mudou(self) -> None:
         """Entrou música nova (importada): atualiza a aba Biblioteca e a lista da Busca."""
         self.aba_bib.atualizar()
@@ -2638,6 +2739,7 @@ class JanelaPrincipal(QMainWindow):
         if not caixas.quiosque():   # no quiosque a janela é tela cheia: não guarda isso como tamanho
             config.set("geometria", bytes(self.saveGeometry()).hex())
         self.fila.salvar()
+        self.painel_sis.parar()
         self.tela2._pode_fechar = True
         self.tela2.encerrar()
         self.tela2.close()

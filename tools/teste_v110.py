@@ -146,21 +146,21 @@ def p_lista():
     tab = d.tab
     conferir(tab.item(r_v, 0).text() == "Bohemian Rhapsody" and tab.item(r_v, 1).text() == "Queen",
              "vídeo: 'Artista - Música (Official Video)' vira música + artista")
-    conferir("vídeo" in tab.item(r_v, 2).text(), "vídeo marcado como vídeo")
+    conferir("vídeo" in tab.item(r_v, d.C_TIPO).text(), "vídeo marcado como vídeo")
     conferir(tab.item(r_m, 0).text() == "Evidências" and tab.item(r_m, 1).text() == "Chitãozinho & Xororó",
              "mp3: nome e artista das tags")
-    conferir("áudio" in tab.item(r_m, 2).text() and tab.item(r_f, 0).text() == "Garota de Ipanema",
+    conferir("áudio" in tab.item(r_m, d.C_TIPO).text() and tab.item(r_f, 0).text() == "Garota de Ipanema",
              "flac: nome do arquivo, áudio")
     conferir(not d.linhas[r_x]["ok"] and not (tab.item(r_x, 0).flags() & Qt.ItemIsUserCheckable)
-             and "não é vídeo" in tab.item(r_x, 5).text(), "arquivo falso .mp4 fica de fora (não é mídia)")
-    conferir(bool(tab.item(r_v, 4).flags() & Qt.ItemIsUserCheckable)
-             and not (tab.item(r_m, 4).flags() & Qt.ItemIsUserCheckable), "'Letra por cima' só nos vídeos")
+             and "não é vídeo" in tab.item(r_x, d.C_AVISO).text(), "arquivo falso .mp4 fica de fora (não é mídia)")
+    conferir(bool(tab.item(r_v, d.C_CIMA).flags() & Qt.ItemIsUserCheckable)
+             and not (tab.item(r_m, d.C_CIMA).flags() & Qt.ItemIsUserCheckable), "'Letra por cima' só nos vídeos")
     conferir(d.b_ok.isEnabled() and "(3)" in d.b_ok.text(), f"botão Importar (3) ({d.b_ok.text()})")
     tab.item(r_f, 0).setText("Garota de Ipanema (teste)")      # corrige o nome
-    tab.item(r_v, 4).setCheckState(Qt.Checked)                 # letra por cima no vídeo
+    tab.item(r_v, d.C_CIMA).setCheckState(Qt.Checked)                 # letra por cima no vídeo
     estado["linhas"] = (r_v, r_m, r_f)
     foto("i2_lista.png", d)
-    print("   letras:", [tab.item(r, 3).text() for r in range(tab.rowCount())], flush=True)
+    print("   letras:", [tab.item(r, d.C_LETRA).text() for r in range(tab.rowCount())], flush=True)
 
 
 def p_importar():
@@ -207,7 +207,7 @@ def p_pasta2():
 def p_lista2():
     d = caixas.atual()
     conferir(isinstance(d, DialogoImportar), "segunda importação abre a lista")
-    ja = [r for r in range(d.tab.rowCount()) if "já está" in d.tab.item(r, 5).text()]
+    ja = [r for r in range(d.tab.rowCount()) if "já está" in d.tab.item(r, d.C_AVISO).text()]
     conferir(len(ja) == 3 and not d.b_ok.isEnabled(), f"mesmos arquivos vêm desmarcados: já na biblioteca ({len(ja)})")
     foto("i4_ja_importadas.png", d)
     d.reject()

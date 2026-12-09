@@ -137,7 +137,7 @@ def sondar(arq: Path) -> Sonda:
 
 # ---------------------------------------------------------------- nome e artista
 
-_LIXO_NOME = re.compile(r"\s*[\(\[][^\)\]]*(karaok|instrumental|lyrics?|letra|official|oficial|"
+_LIXO_NOME = re.compile(r"\s*[\(\[][^\)\]]*(karaok|kara[oô]k|playback|instrumental|backing|lyrics?|letra|official|oficial|"
                         r"video|v[ií]deo|audio|áudio|hd|4k|1080|720)[^\)\]]*[\)\]]", re.I)
 _NUM_FAIXA = re.compile(r"^\s*\d{1,3}\s*[-.)_ ]\s*")
 
@@ -157,6 +157,16 @@ def adivinhar(arq: Path, tags: dict[str, str]) -> tuple[str, str]:
             if a.strip() and m.strip():
                 return m.strip(), artista or a.strip()
     return nome or arq.stem, artista
+
+
+_KARAOKE = re.compile(r"karaok|kara[oô]k[eê]|playback|instrumental|backing\s*track|sing\s*along|"
+                      r"vers[aã]o\s+karaok|off\s*vocal", re.I)
+
+
+def eh_karaoke(arq: Path, tags: dict[str, str] | None = None) -> bool:
+    """Palpite pelo nome do arquivo (e pelo título das tags): vídeo que já é de karaokê/playback/instrumental."""
+    alvo = arq.stem.replace("_", " ") + " " + " ".join((tags or {}).get(k, "") for k in ("title", "comment"))
+    return bool(_KARAOKE.search(alvo))
 
 
 # ---------------------------------------------------------------- id (mesmo arquivo = mesmo id)

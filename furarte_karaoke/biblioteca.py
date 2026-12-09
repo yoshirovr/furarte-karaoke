@@ -125,7 +125,7 @@ class Biblioteca:
     # ------------------------------------------------------------ músicas importadas do computador
     def registrar_importado(self, video_id: str, arquivo: Path, titulo: str, artista: str, duracao: int,
                             ganho_db: float, tipo: str, origem: str, thumb: Path | None = None,
-                            letra: str = "", letra_por_cima: bool = False) -> None:
+                            letra: str = "", letra_por_cima: bool = False, karaoke: bool = False) -> None:
         with _lock:
             d = {"titulo": titulo, "canal": artista, "duracao": duracao, "ganho_db": round(ganho_db, 2),
                  "arquivo": arquivo.name, "baixado_em": time.time(), "vezes": 0,
@@ -134,7 +134,9 @@ class Biblioteca:
                 d["thumb"] = thumb.name
             if letra:
                 d["letra"] = letra
-            if letra_por_cima:
+            if karaoke:                 # vídeo que já é de karaokê: a letra vem no próprio vídeo
+                d["karaoke"] = True
+            elif letra_por_cima:
                 d["letra_por_cima"] = True
             self.itens[video_id] = d
             self._salvar()
@@ -145,6 +147,20 @@ class Biblioteca:
     def so_audio(self, video_id: str) -> bool:
         d = self.itens.get(video_id, {})
         return bool(d.get("importado")) and d.get("tipo") == "audio"
+
+    def karaoke(self, video_id: str) -> bool:
+        """Vídeo importado que já é de karaokê (letra no próprio vídeo): o app não põe letra."""
+        return bool(self.itens.get(video_id, {}).get("karaoke"))
+
+    def definir_karaoke(self, video_id: str, sim: bool) -> None:
+        with _lock:
+            if video_id in self.itens:
+                if sim:
+                    self.itens[video_id]["karaoke"] = True
+                    self.itens[video_id].pop("letra_por_cima", None)
+                else:
+                    self.itens[video_id].pop("karaoke", None)
+                self._salvar()
 
     def arquivo_thumb(self, video_id: str) -> Path | None:
         d = self.itens.get(video_id)
@@ -181,7 +197,7 @@ class Biblioteca:
     def mostra_letra(self, video_id: str) -> bool:
         """Se o app desenha a letra na TV nessa música (só áudio, ou vídeo com "letra por cima")."""
         d = self.itens.get(video_id, {})
-        return bool(d.get("importado") and d.get("letra")
+        return bool(d.get("importado") and d.get("letra") and not d.get("karaoke")
                     and (d.get("tipo") == "audio" or d.get("letra_por_cima")))
 
     def atraso_letra(self, video_id: str) -> float:
@@ -223,7 +239,7 @@ class Biblioteca:
                             "duracao": d.get("duracao", 0), "local": True, "vezes": d.get("vezes", 0),
                             "baixado_em": d.get("baixado_em", 0), "sem_voz": bool(d.get("sem_voz")),
                             "importado": bool(d.get("importado")), "tipo": d.get("tipo", "video"),
-                            "letra": bool(d.get("letra"))})
+                            "letra": bool(d.get("letra")), "karaoke": bool(d.get("karaoke"))})
         out.sort(key=lambda x: -x["vezes"])
         return out[:limite]
 

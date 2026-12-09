@@ -150,7 +150,8 @@ PT = {
     "import_procurando": "Procurando arquivos…", "import_conferindo": "Conferindo {n} de {total}…",
     "import_nada": "Nenhum arquivo de vídeo ou áudio encontrado aí.",
     "import_dica": "Confira os nomes (clique duas vezes pra corrigir) e desmarque o que não quiser. "
-                   "A letra vem da internet (LRCLIB) e fica guardada junto com a música.",
+                   "A letra vem da internet (LRCLIB) e fica guardada junto com a música. "
+                   "Vídeos que já são de karaokê ficam marcados 🎤 e não buscam letra.",
     "import_col_musica": "Música", "import_col_artista": "Artista", "import_col_tipo": "Tipo",
     "import_col_letra": "Letra", "import_col_por_cima": "Letra por cima", "import_col_aviso": "Aviso",
     "import_video": "🎬 vídeo", "import_audio": "🎵 áudio",
@@ -172,6 +173,25 @@ PT = {
     "letra_por_cima_dica": "Uma faixa escura embaixo do vídeo com a linha da vez e a próxima.",
     "letra_nao_achou": "Não achei a letra. Confira o nome e o artista, ou cole a letra aqui.",
     "letra_erro": "Não deu pra buscar a letra: {e}", "letra_so_importadas": "Só as músicas importadas do computador usam a letra do app.",
+    "editar_botao": "✏ Editar…", "editar_titulo": "Editar",
+    "editar_dica": "Mudar o nome e o artista (nas importadas, também a letra)",
+    "editar_karaoke": "🎤 Este vídeo já é de karaokê (a letra vem no próprio vídeo)",
+    "editar_karaoke_dica": "Marcado: o app não busca nem mostra letra nesta música.",
+    "editar_so_nome": "Música baixada do YouTube: dá pra mudar o nome e o artista. "
+                      "O nome novo também vale pra quem já está esperando na fila.",
+    "import_col_karaoke": "Karaokê", "import_karaoke": "🎤 karaokê",
+    "import_karaoke_dica": "Vídeo que já é de karaokê (letra no vídeo): o app não busca letra. "
+                           "Marcado pelo nome do arquivo; desmarque se estiver errado.",
+    "import_letra_no_video": "🎤 vem no vídeo",
+    "rolagem": "Velocidade da rolagem", "rolagem_dica": "Quanto as listas andam a cada giro da rodinha do mouse.",
+    "rol_bem_devagar": "Bem devagar", "rol_devagar": "Devagar", "rol_normal": "Normal", "rol_rapida": "Rápida",
+    "bat_nome": "Bateria", "bat_nome_n": "Bateria {n}", "bat_carregando": "carregando",
+    "bat_descarregando": "descarregando", "bat_parada": "parada (na tomada, sem carregar)", "bat_cheia": "cheia",
+    "bat_fraca": "Bateria fraca: ligue na tomada.",
+    "som_saida": "Saída de som", "som_volume": "Volume", "som_mudo": "mudo", "som_zero": "no zero",
+    "som_com": "com som", "som_alerta": "O som do computador está desligado: ninguém vai ouvir a música.",
+    "wifi_rede": "Rede", "wifi_conectado": "conectado", "wifi_sinal": "sinal", "wifi_nao": "Wi-Fi: não conectado",
+    "sinal_otimo": "ótimo", "sinal_bom": "bom", "sinal_razoavel": "razoável", "sinal_ruim": "ruim",
     "sobre_novidades": "Versão 1.1: importar músicas do computador (vídeo ou só áudio, arquivos ou pasta) e letra "
                        "na TV pras importadas, sincronizada ou rolando.\nVersão 1.0: modo quiosque com PIN, sincronia "
                        "da letra, trava do tom, Próximos na TV, remoção de voz com IA, Nova noite com desfazer.",
@@ -317,7 +337,8 @@ EN = {
     "import_procurando": "Looking for files…", "import_conferindo": "Checking {n} of {total}…",
     "import_nada": "No video or audio file found there.",
     "import_dica": "Check the names (double-click to fix them) and untick what you don't want. "
-                   "Lyrics come from the internet (LRCLIB) and are saved with the song.",
+                   "Lyrics come from the internet (LRCLIB) and are saved with the song. "
+                   "Videos that are already karaoke are marked 🎤 and don't get lyrics.",
     "import_col_musica": "Song", "import_col_artista": "Artist", "import_col_tipo": "Type",
     "import_col_letra": "Lyrics", "import_col_por_cima": "Lyrics on top", "import_col_aviso": "Note",
     "import_video": "🎬 video", "import_audio": "🎵 audio",
@@ -339,6 +360,25 @@ EN = {
     "letra_por_cima_dica": "A dark band under the video with the current line and the next one.",
     "letra_nao_achou": "Couldn't find the lyrics. Check the song and artist, or paste the lyrics here.",
     "letra_erro": "Couldn't search for the lyrics: {e}", "letra_so_importadas": "Only songs imported from the computer use the app's lyrics.",
+    "editar_botao": "✏ Edit…", "editar_titulo": "Edit",
+    "editar_dica": "Change the name and artist (for imported songs, the lyrics too)",
+    "editar_karaoke": "🎤 This video is already a karaoke video (lyrics are in the video)",
+    "editar_karaoke_dica": "Checked: the app doesn't search for or show lyrics for this song.",
+    "editar_so_nome": "Song downloaded from YouTube: you can change the name and artist. "
+                      "The new name also applies to people already waiting in the queue.",
+    "import_col_karaoke": "Karaoke", "import_karaoke": "🎤 karaoke",
+    "import_karaoke_dica": "A video that's already karaoke (lyrics in the video): the app doesn't search for lyrics. "
+                           "Guessed from the file name; uncheck it if it's wrong.",
+    "import_letra_no_video": "🎤 in the video",
+    "rolagem": "Scroll speed", "rolagem_dica": "How far the lists move for each turn of the mouse wheel.",
+    "rol_bem_devagar": "Very slow", "rol_devagar": "Slow", "rol_normal": "Normal", "rol_rapida": "Fast",
+    "bat_nome": "Battery", "bat_nome_n": "Battery {n}", "bat_carregando": "charging",
+    "bat_descarregando": "discharging", "bat_parada": "not charging (plugged in)", "bat_cheia": "full",
+    "bat_fraca": "Low battery: plug it in.",
+    "som_saida": "Sound output", "som_volume": "Volume", "som_mudo": "muted", "som_zero": "at zero",
+    "som_com": "sound on", "som_alerta": "The computer's sound is off: nobody will hear the music.",
+    "wifi_rede": "Network", "wifi_conectado": "connected", "wifi_sinal": "signal", "wifi_nao": "Wi-Fi: not connected",
+    "sinal_otimo": "excellent", "sinal_bom": "good", "sinal_razoavel": "fair", "sinal_ruim": "poor",
     "sobre_novidades": "Version 1.1: import songs from the computer (video or audio only, files or a folder) and "
                        "lyrics on the TV for imported songs, synced or scrolling.\nVersion 1.0: kiosk mode with PIN, "
                        "lyrics sync, key lock, Up next on TV, AI vocal removal, New night with undo.",

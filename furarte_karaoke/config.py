@@ -24,6 +24,7 @@ PADRAO: dict[str, Any] = {
     "ia_gpu": False,              # remoção de voz com IA na placa de vídeo (Windows, DirectML)
     "quiosque": False,            # modo quiosque: tela cheia, caixas dentro da janela, botão Sair (pede o PIN)
     "pin_hash": "",               # PIN do quiosque (sha256), "" = sem PIN
+    "rolagem": "devagar",         # velocidade da rodinha nas listas (rolagem.VELOCIDADES)
     "comecar_sozinho": 0,         # segundos depois de chamar o próximo pra música começar sozinha (0 = não)
     # aba YouTube sem placa de vídeo: no Linux já vem ligado (driver de vídeo de cada distro derrubava o
     # navegador); no Windows liga sozinho se o navegador derrubou o app
