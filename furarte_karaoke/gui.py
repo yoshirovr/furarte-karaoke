@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDoubleSpinB
                                QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, importar, letra, rolagem, separacao, textos, ytdlp
+from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, importar, letra, nomes, rolagem, separacao, textos, ytdlp
 from .biblioteca import Biblioteca
 from .fila import TOM_MAX, TOM_MIN, Fila, Item
 from .pessoas import chave
@@ -242,7 +242,8 @@ class Cabecalho(QWidget):
 
 class DialogoItem(QDialog):
     def __init__(self, parent, fila: Fila, minis: Miniaturas, video_id: str, titulo: str,
-                 item: Item | None = None, nome: str = "", tom: int = 0, modo_voz: str | None = None) -> None:
+                 item: Item | None = None, nome: str = "", tom: int = 0, modo_voz: str | None = None,
+                 artista: str = "") -> None:
         super().__init__(parent)
         self.fila = fila
         self.item = item
@@ -275,6 +276,21 @@ class DialogoItem(QDialog):
         self.cb_nome.lineEdit().setPlaceholderText(t("participante") + "…")
         form.addRow(t("participante") + ":", self.cb_nome)
         form.addRow(t("musica") + ":", self.ed_titulo)
+        # artista: já vem com o palpite (separado do título do YouTube); ⇄ troca quando o palpite inverteu
+        self.ed_artista = QLineEdit(item.canal if item else artista)
+        self.ed_artista.setPlaceholderText(t("artista_dica"))
+        comp_art = QCompleter(fila.bib.lista_artistas(), self)
+        comp_art.setCaseSensitivity(Qt.CaseInsensitive)
+        comp_art.setFilterMode(Qt.MatchContains)
+        self.ed_artista.setCompleter(comp_art)
+        self.b_trocar = QToolButton()
+        self.b_trocar.setText("⇄")
+        self.b_trocar.setToolTip(t("trocar_musica_artista"))
+        self.b_trocar.clicked.connect(self._trocar)
+        linha_art = QHBoxLayout()
+        linha_art.addWidget(self.ed_artista, 1)
+        linha_art.addWidget(self.b_trocar)
+        form.addRow(t("import_col_artista") + ":", linha_art)
         linha_tom = QHBoxLayout()
         self.tom = 0
         self.lb_tom = QLabel(fmt_tom(0))
@@ -393,6 +409,11 @@ class DialogoItem(QDialog):
         if self.isVisible():
             QTimer.singleShot(0, self.adjustSize)   # a dica muda de tamanho: o diálogo acompanha
 
+    def _trocar(self) -> None:
+        m, a = self.ed_titulo.text(), self.ed_artista.text()
+        self.ed_titulo.setText(a)
+        self.ed_artista.setText(m)
+
     def _mudar_tom(self, d: int) -> None:
         self.tom = max(TOM_MIN, min(TOM_MAX, self.tom + d))
         self.lb_tom.setText(fmt_tom(self.tom))
@@ -418,7 +439,7 @@ class DialogoItem(QDialog):
 
     def valores(self) -> dict:
         d = {"participante": self.fila.pessoas.nome_oficial(self.cb_nome.currentText()), "titulo": self.ed_titulo.text().strip(),
-             "tom": self.tom, "sem_voz": self.cb_voz.currentData() == "ia",
+             "canal": self.ed_artista.text().strip(), "tom": self.tom, "sem_voz": self.cb_voz.currentData() == "ia",
              "filtro_voz": self.cb_voz.currentData() == "filtro"}
         if self.sl_vol is not None:
             d["volume"] = self.sl_vol.value()
@@ -559,6 +580,7 @@ class AbaBusca(QWidget):
 
 class AbaYouTube(QWidget):
     adicionar = Signal(str, str, str, int)
+    DESCARREGAR_MS = 5 * 60 * 1000      # fora da aba por 5 min: a página é descarregada (memória, som)
 
     def __init__(self) -> None:
         super().__init__()
@@ -598,6 +620,9 @@ class AbaYouTube(QWidget):
         self._som(self.b_som.isChecked())
         self.b_add.clicked.connect(self._adicionar)
         self._carregado = False
+        self._t_descarregar = QTimer(self)
+        self._t_descarregar.setSingleShot(True)
+        self._t_descarregar.timeout.connect(self._descarregar)
         QApplication.instance().aboutToQuit.connect(self._fechar_navegador)
 
     def _fechar_navegador(self) -> None:
@@ -606,7 +631,25 @@ class AbaYouTube(QWidget):
         if shiboken6.isValid(self.view):
             shiboken6.delete(self.view)    # leva a página junto
 
+    def sair(self) -> None:
+        """Saiu da aba: se ninguém voltar em 5 min, descarrega a página."""
+        if self._carregado and not self._t_descarregar.isActive() and not self.descarregada():
+            self._t_descarregar.start(self.DESCARREGAR_MS)
+
+    def descarregada(self) -> bool:
+        return self.page.lifecycleState() == QWebEnginePage.LifecycleState.Discarded
+
+    def _descarregar(self) -> None:
+        if self.page.isVisible():           # voltou pra aba bem na hora
+            return
+        self.page.setLifecycleState(QWebEnginePage.LifecycleState.Discarded)
+        logging.getLogger("furarte").info("aba YouTube descarregada (5 min sem usar): %s",
+                                          self.page.lifecycleState() == QWebEnginePage.LifecycleState.Discarded)
+
     def carregar(self) -> None:
+        self._t_descarregar.stop()
+        if self.descarregada():             # volta na mesma página de antes (ela recarrega sozinha)
+            self.page.setLifecycleState(QWebEnginePage.LifecycleState.Active)
         if not self._carregado:
             self._carregado = True
             # se o app cair abrindo o navegador, na próxima ele abre sem placa de vídeo (app._navegador_seguro)
@@ -1030,7 +1073,7 @@ class LinhaFila(QWidget):
 
     def atualizar(self, item: Item) -> None:
         self.lb_nome.definir(item.participante)
-        self.lb_musica.definir("♪ " + item.titulo)
+        self.lb_musica.definir("♪ " + item.rotulo)
         self.lb_tom.setText(fmt_tom(item.tom))
         self.barra.setValue(int(item.progresso * 100))
         self.barra.setVisible(item.estado in ("baixando", "separando"))
@@ -1073,6 +1116,7 @@ class DialogoImportar(QDialog):
         self.importadas = 0
         self.linhas: list[dict] = []
         self._cancelar = threading.Event()
+        self._conhecidos = bib.artistas()      # artistas da biblioteca: ajudam a achar o lado do artista no nome
         self._importando = False
         self._montando = False
         self._fila_letra: queue.Queue = queue.Queue()
@@ -1141,7 +1185,7 @@ class DialogoImportar(QDialog):
                 vid = importar.id_arquivo(a)
             except OSError as e:
                 vid, sonda.ok, sonda.erro = "", False, str(e)
-            musica, artista = importar.adivinhar(a, sonda.tags)
+            musica, artista = importar.adivinhar(a, sonda.tags, self._conhecidos)
             if self._cancelar.is_set():
                 return
             self._linha.emit(i, {"arq": a, "sonda": sonda, "vid": vid, "musica": musica, "artista": artista,
@@ -1807,6 +1851,11 @@ class JanelaPrincipal(QMainWindow):
         self.setWindowIcon(QIcon(caminhos.recurso("icone.png")))
         self.bib = Biblioteca()
         self.fila = Fila(self.bib)
+        if not config.get("nomes_separados"):      # 1.3: separa artista e música das que já estavam baixadas
+            for vid in self.bib.arrumar_nomes():
+                d = self.bib.itens[vid]
+                self.fila.renomear_musica(vid, d["titulo"], d.get("canal", ""))
+            config.set("nomes_separados", True)
         self.minis = Miniaturas(self.bib)
         self.tela2 = Tela2()
         self.tela2.ao_tecla = self.tecla
@@ -2140,18 +2189,39 @@ class JanelaPrincipal(QMainWindow):
     def _aba_mudou(self, i: int) -> None:
         if self.aba_yt is not None and self.abas.widget(i) is self.aba_yt:
             self.aba_yt.carregar()
-        elif self.abas.widget(i) is self.aba_bib:
+            return
+        if self.aba_yt is not None:
+            self.aba_yt.sair()
+        if self.abas.widget(i) is self.aba_bib:
             self.aba_bib.atualizar()
 
     # ------------------------------------------------------------ fila
     def pedir_adicionar(self, video_id: str, titulo: str, canal: str, duracao: int,
                         nome: str = "", tom: int = 0, modo_voz: str | None = None) -> None:
-        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo, nome=nome, tom=tom, modo_voz=modo_voz)
+        d = self.bib.itens.get(video_id)
+        if d:                       # já está na biblioteca: o nome de lá (já separado/corrigido)
+            titulo, artista = d.get("titulo") or titulo, d.get("canal", "")
+        else:                       # do YouTube: separa "Artista - Música" (o canal e a biblioteca ajudam)
+            titulo, artista = nomes.separar(titulo, canal, self.bib.artistas())
+        dlg = DialogoItem(self, self.fila, self.minis, video_id, titulo, nome=nome, tom=tom, modo_voz=modo_voz,
+                          artista=artista)
         if caixas.executar(dlg) == QDialog.Accepted:
             v = dlg.valores()
-            self.fila.adicionar(Item(video_id=video_id, titulo=v["titulo"] or titulo, participante=v["participante"],
-                                     canal=canal, duracao=duracao, tom=v["tom"], sem_voz=v["sem_voz"],
+            titulo = v["titulo"] or titulo
+            self.fila.adicionar(Item(video_id=video_id, titulo=titulo, participante=v["participante"],
+                                     canal=v["canal"], duracao=duracao, tom=v["tom"], sem_voz=v["sem_voz"],
                                      filtro_voz=v["filtro_voz"]))
+            self._guardar_nome(video_id, titulo, v["canal"])
+
+    def _guardar_nome(self, video_id: str, titulo: str, artista: str) -> None:
+        """O nome/artista que quem adicionou corrigiu vale pra biblioteca e pra quem espera a mesma música."""
+        d = self.bib.itens.get(video_id)
+        if d and (d.get("titulo"), d.get("canal", "")) != (titulo, artista):
+            self.bib.renomear(video_id, titulo, artista)
+            self.aba_bib.atualizar()
+            if not self.aba_busca.ed.text().strip():
+                self.aba_busca._mostrar_biblioteca("")
+        self.fila.renomear_musica(video_id, titulo, artista)
 
     def _cantar_de_novo(self, h: dict) -> None:
         info = self.bib.itens.get(h["video_id"], {})
@@ -2168,7 +2238,13 @@ class JanelaPrincipal(QMainWindow):
             return
         dlg = DialogoItem(self, self.fila, self.minis, it.video_id, it.titulo, item=it)
         if caixas.executar(dlg) == QDialog.Accepted:
-            self.fila.editar(item_id, **dlg.valores())
+            v = dlg.valores()
+            if not v["titulo"]:
+                v["titulo"] = it.titulo
+            self.fila.editar(item_id, **v)
+            self.aba_bib.atualizar()
+            if not self.aba_busca.ed.text().strip():
+                self.aba_busca._mostrar_biblioteca("")
             if self.fila.atual and self.fila.atual.id == item_id:
                 self.tela2.set_tom(it.tom)
                 self.tela2.set_volume(it.volume)
@@ -2206,7 +2282,7 @@ class JanelaPrincipal(QMainWindow):
         self.lb_titulo_fila.setText(f"📋 {t('fila')} ({len(self.fila.itens)})")
         # o cartaz e a faixa "próximo" acompanham quem é o primeiro da fila agora
         prox = self.fila.proximo()
-        self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
+        self.tela2.definir_proximo(prox.participante if prox else "", prox.rotulo if prox else "")
         self._mandar_fila_tela()
         if self.anunciado and not self.tela2.tocando:
             if not prox:
@@ -2214,10 +2290,10 @@ class JanelaPrincipal(QMainWindow):
                 self.tela2.mostrar_espera()
             elif prox.id in self._pulados and self._anunciado_valido():
                 pass        # já chamou o próximo pronto: quem esperava a IA canta depois dele
-            elif prox.id != self.anunciado or self.tela2.arte.nome != prox.participante \
-                    or self.tela2.arte.musica != prox.titulo:
+            elif prox.id != self.anunciado or (self.tela2.arte.nome, self.tela2.arte.musica, self.tela2.arte.artista) \
+                    != (prox.participante, prox.titulo, prox.canal):
                 self.anunciado = prox.id
-                self.tela2.arte.mostrar_proximo(prox.participante, prox.titulo)
+                self.tela2.arte.mostrar_proximo(prox.participante, prox.titulo, prox.canal)
         self._atualizar_controles()
 
     def _item_mudou(self, item_id: str) -> None:
@@ -2233,8 +2309,9 @@ class JanelaPrincipal(QMainWindow):
         prox = self._item_anunciado()
         if prox and prox.id == item_id and self.anunciado == item_id:
             self.lb_tom.setText(fmt_tom(prox.tom))
-            if (self.tela2.arte.nome, self.tela2.arte.musica) != (prox.participante, prox.titulo):
-                self.tela2.arte.mostrar_proximo(prox.participante, prox.titulo)
+            if (self.tela2.arte.nome, self.tela2.arte.musica, self.tela2.arte.artista) \
+                    != (prox.participante, prox.titulo, prox.canal):
+                self.tela2.arte.mostrar_proximo(prox.participante, prox.titulo, prox.canal)
 
     def _arrastou(self, *_a) -> None:
         ids = [self.lista.item(i).data(Qt.UserRole) for i in range(self.lista.count())]
@@ -2280,7 +2357,7 @@ class JanelaPrincipal(QMainWindow):
             self.tela2.mostrar_espera()
         else:
             self.anunciado = prox.id
-            self.tela2.mostrar_proximo(prox.participante, prox.titulo)
+            self.tela2.mostrar_proximo(prox.participante, prox.titulo, prox.canal)
         self._iniciar_auto()
         self._atualizar_controles()
 
@@ -2311,7 +2388,7 @@ class JanelaPrincipal(QMainWindow):
         """Lista dos próximos pro painel do lado do vídeo (o próximo de verdade primeiro)."""
         prox = self.fila.proximo()
         ordem = ([prox] if prox else []) + [i for i in self.fila.itens if i is not prox]
-        self.tela2.definir_fila([(i.participante, i.titulo) for i in ordem], len(ordem))
+        self.tela2.definir_fila([(i.participante, i.rotulo) for i in ordem], len(ordem))
 
     def _mudou_painel(self, ligar: bool) -> None:
         self.tela2.set_painel_fixo(ligar)
@@ -2355,7 +2432,7 @@ class JanelaPrincipal(QMainWindow):
         # sem IA, ou pediu a IA mas ela não ficou pronta (tocando da internet, erro): tira a voz com o filtro
         filtro = it.filtro_voz or (it.sem_voz and not sem_voz)
         prox = self.fila.proximo()
-        self.tela2.definir_proximo(prox.participante if prox else "", prox.titulo if prox else "")
+        self.tela2.definir_proximo(prox.participante if prox else "", prox.rotulo if prox else "")
         self._mandar_fila_tela()
         self.b_trava.setChecked(False)          # cada música começa com o tom travado
         # importadas: só áudio = tela escura com a letra; vídeo com "letra por cima" = faixa embaixo.
@@ -2373,7 +2450,7 @@ class JanelaPrincipal(QMainWindow):
                          filtro_voz=filtro, atraso=self._atraso_total(),
                          letra=self.bib.letra(vid) if modo_letra else "", modo_letra=modo_letra,
                          atraso_letra=self._atraso_musica if self._letra_app else 0.0,
-                         artista=self.bib.itens.get(vid, {}).get("canal", "") if self.bib.importado(vid) else "")
+                         artista=it.canal)
         self.b_voz.setChecked(False)
         self.sl_vol.blockSignals(True)
         self.sl_vol.setValue(it.volume)

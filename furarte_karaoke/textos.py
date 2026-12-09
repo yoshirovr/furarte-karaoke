@@ -177,6 +177,8 @@ PT = {
     "editar_dica": "Mudar o nome e o artista (nas importadas, também a letra)",
     "editar_karaoke": "🎤 Este vídeo já é de karaokê (a letra vem no próprio vídeo)",
     "editar_karaoke_dica": "Marcado: o app não busca nem mostra letra nesta música.",
+    "artista_dica": "Quem canta a música original",
+    "trocar_musica_artista": "Trocar: o nome da música vira o artista e vice-versa",
     "editar_so_nome": "Música baixada do YouTube: dá pra mudar o nome e o artista. "
                       "O nome novo também vale pra quem já está esperando na fila.",
     "import_col_karaoke": "Karaokê", "import_karaoke": "🎤 karaokê",
@@ -365,6 +367,8 @@ EN = {
     "editar_dica": "Change the name and artist (for imported songs, the lyrics too)",
     "editar_karaoke": "🎤 This video is already a karaoke video (lyrics are in the video)",
     "editar_karaoke_dica": "Checked: the app doesn't search for or show lyrics for this song.",
+    "artista_dica": "Who sings the original song",
+    "trocar_musica_artista": "Swap: the song name becomes the artist and vice versa",
     "editar_so_nome": "Song downloaded from YouTube: you can change the name and artist. "
                       "The new name also applies to people already waiting in the queue.",
     "import_col_karaoke": "Karaoke", "import_karaoke": "🎤 karaoke",

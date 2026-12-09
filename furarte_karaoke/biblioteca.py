@@ -7,7 +7,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import caminhos
+from . import caminhos, nomes
 from .ytdlp import normalizar
 
 _lock = threading.Lock()
@@ -228,6 +228,44 @@ class Biblioteca:
                 if artista is not None:
                     self.itens[video_id]["canal"] = artista
                 self._salvar()
+
+    def artistas(self) -> set[str]:
+        """Artistas que já estão na biblioteca (nomes compactos), pra descobrir o lado do artista nos títulos."""
+        return {nomes.compacto(d.get("canal", "")) for d in self.itens.values()
+                if d.get("canal") and not nomes.canal_de_karaoke(d["canal"])}
+
+    def lista_artistas(self) -> list[str]:
+        """Pro completar do campo Artista."""
+        vistos: dict[str, str] = {}
+        for d in self.itens.values():
+            c = (d.get("canal") or "").strip()
+            if c and not nomes.canal_de_karaoke(c):
+                vistos.setdefault(nomes.compacto(c), c)
+        return sorted(vistos.values(), key=str.casefold)
+
+    def arrumar_nomes(self) -> list[str]:
+        """Uma vez (1.3): músicas do YouTube baixadas antes ficaram com o título inteiro ("Artista - Música") e o
+        canal no lugar do artista. Separa as que ainda têm "X - Y" no nome; nas outras só tira o canal de
+        karaokê do lugar do artista (as editadas à mão ficam). Devolve os video_ids que mudaram."""
+        mudou = []
+        with _lock:
+            conhecidos = self.artistas()
+            for vid, d in self.itens.items():
+                if d.get("importado"):
+                    continue
+                tit, can = d.get("titulo", ""), d.get("canal", "")
+                if nomes.tem_separador(tit):
+                    m, a = nomes.separar(tit, can, conhecidos)
+                elif nomes.canal_de_karaoke(can):
+                    m, a = nomes.limpar(tit) or tit, ""
+                else:
+                    continue
+                if m and (m, a) != (tit, can):
+                    d["titulo"], d["canal"] = m, a
+                    mudou.append(vid)
+            if mudou:
+                self._salvar()
+        return mudou
 
     def buscar(self, termo: str, limite: int = 30) -> list[dict]:
         palavras = normalizar(termo).split()

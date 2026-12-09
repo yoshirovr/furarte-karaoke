@@ -48,9 +48,11 @@ jobs:
             timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_v110.py /tmp/v11 tfhwXKd1W_o 2>&1 | grep -v "^js:" | grep -v "^qt\." | tail -n 40; echo "V110 SAIU COM ${PIPESTATUS[0]}"
             rm -rf /tmp/dados; mkdir -p /tmp/v12
             timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_v120.py /tmp/v12 tfhwXKd1W_o 2>&1 | grep -v "^js:" | grep -v "^qt\." | tail -n 80; echo "V120 SAIU COM ${PIPESTATUS[0]}"
+            rm -rf /tmp/dados; mkdir -p /tmp/v13
+            timeout 300 xvfb-run -a -s "-screen 0 1280x800x24" python -u tools/teste_v130.py /tmp/v13 tfhwXKd1W_o 2>&1 | grep -v "^js:" | grep -v "^qt\." | tail -n 60; echo "V130 SAIU COM ${PIPESTATUS[0]}"
           ' | tee saida-fonte.txt
       - name: Resultado
-        run: grep -q "NOVA SAIU COM 0" saida-fonte.txt && grep -q "QUIOSQUE SAIU COM 0" saida-fonte.txt && grep -q "V100 SAIU COM 0" saida-fonte.txt && grep -q "V110 SAIU COM 0" saida-fonte.txt && grep -q "V120 SAIU COM 0" saida-fonte.txt
+        run: grep -q "NOVA SAIU COM 0" saida-fonte.txt && grep -q "QUIOSQUE SAIU COM 0" saida-fonte.txt && grep -q "V100 SAIU COM 0" saida-fonte.txt && grep -q "V110 SAIU COM 0" saida-fonte.txt && grep -q "V120 SAIU COM 0" saida-fonte.txt && grep -q "V130 SAIU COM 0" saida-fonte.txt
 
   testar:
     needs: appimage

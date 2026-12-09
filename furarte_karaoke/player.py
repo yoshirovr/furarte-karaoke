@@ -11,7 +11,7 @@ from PySide6.QtCore import QObject, QPoint, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtWidgets import QStackedLayout, QWidget
 
-from . import arte, caminhos, config, letra_tela, sons, ytdlp
+from . import arte, caminhos, config, letra_tela, nomes, sons, ytdlp
 from .textos import t
 
 caminhos.preparar_libmpv()
@@ -307,8 +307,8 @@ class Tela2(QWidget):
         self.pilha.setCurrentWidget(self.arte)
         self.arte.pausar_animacao(False)
 
-    def mostrar_proximo(self, nome: str, musica: str) -> None:
-        self.arte.mostrar_proximo(nome, musica)
+    def mostrar_proximo(self, nome: str, musica: str, artista: str = "") -> None:
+        self.arte.mostrar_proximo(nome, musica, artista)
         self.pilha.setCurrentWidget(self.arte)
         self.arte.pausar_animacao(False)
         if config.get("som_tada"):
@@ -648,7 +648,8 @@ class Tela2(QWidget):
         # "Cantando agora" no começo
         seg = float(config.get("segundos_cantando") or 6)
         a = self._fade(pos, 0.4, 0.4 + seg)
-        img = self._img(("cant", self.nome, self.musica, W, H), lambda: arte.faixa_cantando(self.nome, self.musica, W, H))
+        rotulo = nomes.juntar(self.musica, self.artista)
+        img = self._img(("cant", self.nome, rotulo, W, H), lambda: arte.faixa_cantando(self.nome, rotulo, W, H))
         self._overlay(OV_CANTANDO, img, int(W * 0.03), int(H - img.height() - H * 0.05 - hb), a)
         # "Próximo" no fim
         seg_p = float(config.get("segundos_proximo") or 20)
@@ -688,7 +689,7 @@ class Tela2(QWidget):
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         agora = time.monotonic()
         arte.desenhar_cena(p, QRectF(img.rect()), a.modo, a.nome, a.musica, agora - a._t0, agora - a._entrou, a.ceu,
-                           a.contagem)
+                           a.contagem, a.artista)
         p.end()
         return img
 

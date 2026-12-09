@@ -230,6 +230,7 @@ class ArteTela(QWidget):
         self.modo = "espera"
         self.nome = ""
         self.musica = ""
+        self.artista = ""
         self.fila_txt: list[str] = []
         self.contagem = 0             # "começa em N" no cartaz do próximo (0 = sem contagem)
         self._t0 = time.monotonic()
@@ -243,8 +244,8 @@ class ArteTela(QWidget):
         self._entrou = time.monotonic()
         self.update()
 
-    def mostrar_proximo(self, nome: str, musica: str) -> None:
-        self.modo, self.nome, self.musica = "proximo", nome, musica
+    def mostrar_proximo(self, nome: str, musica: str, artista: str = "") -> None:
+        self.modo, self.nome, self.musica, self.artista = "proximo", nome, musica, artista
         self._entrou = time.monotonic()
         self.update()
 
@@ -258,12 +259,12 @@ class ArteTela(QWidget):
         p = QPainter(self)
         p.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform | QPainter.TextAntialiasing)
         desenhar_cena(p, QRectF(self.rect()), self.modo, self.nome, self.musica,
-                      time.monotonic() - self._t0, time.monotonic() - self._entrou, self.ceu, self.contagem)
+                      time.monotonic() - self._t0, time.monotonic() - self._entrou, self.ceu, self.contagem, self.artista)
         p.end()
 
 
 def desenhar_cena(p: QPainter, r: QRectF, modo: str, nome: str, musica: str,
-                  tempo: float, desde: float, ceu: Ceu, contagem: int = 0) -> None:
+                  tempo: float, desde: float, ceu: Ceu, contagem: int = 0, artista: str = "") -> None:
     ceu.desenhar(p, r, tempo)
     W, H = r.width(), r.height()
     bob = math.sin(tempo * 1.6) * H * 0.012
@@ -279,7 +280,10 @@ def desenhar_cena(p: QPainter, r: QRectF, modo: str, nome: str, musica: str,
         p.scale(pop, pop)
         texto_marca(p, nome, QPointF(0, 0), H * 0.19, W * 0.9)
         p.restore()
-        if musica:
+        if musica and artista:      # música e, numa linha menor embaixo, o artista
+            texto_contorno(p, "♪ " + musica, QPointF(W / 2, H * 0.715), H * 0.056, W * 0.86)
+            texto_contorno(p, artista, QPointF(W / 2, H * 0.778), H * 0.042, W * 0.8, cor=QColor("#FFE9A8"))
+        elif musica:
             texto_contorno(p, "♪ " + musica, QPointF(W / 2, H * 0.74), H * 0.06, W * 0.86)
         # faixa XP piscando devagar no rodapé
         txt = t("arte_microfone")

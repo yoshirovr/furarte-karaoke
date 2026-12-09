@@ -12,7 +12,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, Signal
 
-from . import caminhos, importar, separacao, ytdlp
+from . import caminhos, importar, nomes, separacao, ytdlp
 from .textos import t
 from .biblioteca import Biblioteca
 from .pessoas import Pessoas, chave
@@ -36,6 +36,11 @@ class Item:
     progresso: float = 0.0
     erro: str = ""
     adicionado_em: float = field(default_factory=time.time)
+
+    @property
+    def rotulo(self) -> str:
+        """Música e artista numa linha só ("Música — Artista")."""
+        return nomes.juntar(self.titulo, self.canal)
 
     @staticmethod
     def de_dict(d: dict) -> "Item":
@@ -202,8 +207,11 @@ class Fila(QObject):
             if k == "participante":
                 v = self.pessoas.cadastrar(v) or v
             setattr(it, k, v)
-        if "titulo" in campos:
-            self.bib.renomear(it.video_id, it.titulo)
+        if "titulo" in campos or "canal" in campos:
+            self.bib.renomear(it.video_id, it.titulo, it.canal)
+            for outro in self.itens:            # quem espera a mesma música ganha o nome novo (vale pra biblioteca)
+                if outro is not it and outro.video_id == it.video_id:
+                    outro.titulo, outro.canal = it.titulo, it.canal
         if "filtro_voz" in campos:
             self.bib.lembrar_filtro_voz(it.video_id, it.filtro_voz)
         if "sem_voz" in campos:

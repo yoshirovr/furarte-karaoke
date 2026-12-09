@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from . import caminhos
+from . import caminhos, nomes
 
 _SEM_JANELA = 0x08000000 if caminhos.WINDOWS else 0  # CREATE_NO_WINDOW
 
@@ -142,12 +142,13 @@ _LIXO_NOME = re.compile(r"\s*[\(\[][^\)\]]*(karaok|kara[oô]k|playback|instrumen
 _NUM_FAIXA = re.compile(r"^\s*\d{1,3}\s*[-.)_ ]\s*")
 
 
-def adivinhar(arq: Path, tags: dict[str, str]) -> tuple[str, str]:
-    """(música, artista): das tags; senão do nome "Artista - Música"; senão o nome do arquivo."""
+def adivinhar(arq: Path, tags: dict[str, str], conhecidos: set[str] | None = None) -> tuple[str, str]:
+    """(música, artista): das tags; senão do nome "Artista - Música" (os artistas da biblioteca ajudam a achar o
+    lado certo); senão o nome do arquivo. O que estiver entre parênteses sai."""
     titulo = (tags.get("title") or "").strip()
     artista = (tags.get("artist") or tags.get("album_artist") or "").strip()
     if titulo:
-        return titulo, artista
+        return nomes.limpar(titulo) or titulo, artista
     nome = arq.stem.replace("_", " ")
     nome = re.sub(r"\s{2,}", " ", _LIXO_NOME.sub("", nome)).strip()
     nome = _NUM_FAIXA.sub("", nome) or nome
@@ -155,8 +156,11 @@ def adivinhar(arq: Path, tags: dict[str, str]) -> tuple[str, str]:
         if sep in nome:
             a, m = nome.split(sep, 1)
             if a.strip() and m.strip():
-                return m.strip(), artista or a.strip()
-    return nome or arq.stem, artista
+                if sep == " | ":
+                    return nomes.limpar(m) or m.strip(), artista or a.strip()
+                musica, achado = nomes.separar(nome, "", conhecidos)
+                return musica, artista or achado
+    return nomes.limpar(nome) or nome or arq.stem, artista
 
 
 _KARAOKE = re.compile(r"karaok|kara[oô]k[eê]|playback|instrumental|backing\s*track|sing\s*along|"
