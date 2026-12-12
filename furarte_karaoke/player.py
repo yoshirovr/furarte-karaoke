@@ -623,8 +623,8 @@ class Tela2(QWidget):
             # horário de cada um pelo relógio (fim da música de agora + quanto falta pra vez da pessoa)
             agora = time.time()
             fim = agora + max(0.0, dur - pos)
-            lista = tuple((nome, mus, time.strftime("%H:%M", time.localtime(fim + seg)))
-                          for nome, mus, *resto in self.fila_tela[:n] for seg in [resto[0] if resto else 0])
+            lista = tuple((nome, mus, time.strftime("%H:%M", time.localtime(fim + resto[0])) if resto else "")
+                          for nome, mus, *resto in self.fila_tela[:n])
             relogio = time.strftime("%H:%M", time.localtime(agora))
             img = self._img(("fila", lista, self.fila_total, relogio, W, H),
                             lambda: arte.painel_fila(list(lista), self.fila_total, W, H, relogio))
