@@ -386,8 +386,25 @@ def _texto_cabe(p: QPainter, texto: str, r: QRectF, px: float, cor: QColor, negr
     p.drawText(r, alinhar, texto)
 
 
-def painel_fila(lista: list[tuple[str, str]], total: int, W: int, H: int) -> QImage:
-    """Coluna da direita com os próximos a cantar (o 1º em destaque)."""
+def _relogio_icone(p: QPainter, c: QPointF, r: float, cor: QColor) -> None:
+    """Reloginho desenhado (sem depender de fonte de emoji)."""
+    p.setPen(QPen(cor, max(1.5, r * 0.16)))
+    p.setBrush(Qt.NoBrush)
+    p.drawEllipse(c, r, r)
+    p.drawLine(c, QPointF(c.x(), c.y() - r * 0.6))
+    p.drawLine(c, QPointF(c.x() + r * 0.45, c.y()))
+
+
+def _largura_texto(texto: str, px: float, negrito: bool = True) -> float:
+    f = QFont(fonte_ui())
+    f.setPixelSize(max(1, int(px)))
+    f.setBold(negrito)
+    return QFontMetricsF(f).horizontalAdvance(texto)
+
+
+def painel_fila(lista: list[tuple], total: int, W: int, H: int, relogio: str = "") -> QImage:
+    """Coluna da direita com os próximos a cantar (o 1º em destaque). Cada item: (nome, música[, horário]).
+    relogio = hora de agora, mostrada em cima pra quem olha ter referência."""
     w = largura_painel(W, H)
     img, p = _img(w, H)
     # fundo: céu da noite, bem escuro, com um fio de luz na borda (o vídeo fica do lado)
@@ -401,9 +418,20 @@ def painel_fila(lista: list[tuple[str, str]], total: int, W: int, H: int) -> QIm
     p.fillRect(QRectF(0, 0, w * 0.06, H), gb)
     m = w * 0.07
     largura = w - 2 * m
+    # relógio de agora
+    y0 = H * 0.045
+    if relogio:
+        hr = H * 0.065
+        px = hr * 0.78
+        tw = _largura_texto(relogio, px)
+        ic = hr * 0.3
+        x = w / 2 - (tw + ic * 2.6) / 2
+        _relogio_icone(p, QPointF(x + ic, H * 0.025 + hr / 2), ic, QColor(255, 233, 168))
+        _texto_cabe(p, relogio, QRectF(x + ic * 2.6, H * 0.025, tw + 4, hr), px, QColor("white"))
+        y0 = H * 0.025 + hr + H * 0.015
     # título
     ht = H * 0.085
-    topo = QRectF(m, H * 0.045, largura, ht)
+    topo = QRectF(m, y0, largura, ht)
     caixa_xp(p, topo, ht * 0.32)
     desenhar_pata(p, QPointF(topo.left() + ht * 0.55, topo.center().y()), ht * 0.78, sombra=False)
     texto_contorno(p, t("painel_titulo"), QPointF(topo.left() + ht * 1.05 + (largura - ht * 1.15) / 2,
@@ -415,8 +443,11 @@ def painel_fila(lista: list[tuple[str, str]], total: int, W: int, H: int) -> QIm
         texto_marca(p, t("painel_peca"), QPointF(w / 2, H * 0.5), H * 0.055, largura)
         p.end()
         return img
-    hc = H * 0.125
-    for n, (nome, musica) in enumerate(lista, 1):
+    # cabem todos (até 6): as caixas encolhem se precisar, guardando lugar pro "+n na fila"
+    sobra = H * 0.975 - y - (H * 0.065 if total > len(lista) else 0)
+    hc = min(H * 0.125, sobra / len(lista) - H * 0.018)
+    for n, (nome, musica, *resto) in enumerate(lista, 1):
+        hora = t("painel_hora", h=resto[0]) if resto and resto[0] else ""
         r = QRectF(m, y, largura, hc)
         if n == 1:
             caixa_xp(p, r, hc * 0.22, QColor("#2E9E3E"), 240)
@@ -435,13 +466,26 @@ def painel_fila(lista: list[tuple[str, str]], total: int, W: int, H: int) -> QIm
                     alinhar=Qt.AlignCenter)
         x0 = r.left() + hc * 0.82
         tw = r.right() - x0 - hc * 0.15
+        # horário previsto à direita, na linha de cima
+        ph = hc * 0.19
+        lh = _largura_texto(hora, ph) + hc * 0.1 if hora else 0.0
         if n == 1:
-            _texto_cabe(p, t("overlay_proximo").rstrip(":"), QRectF(x0, r.top() + hc * 0.07, tw, hc * 0.22),
+            linha = QRectF(x0, r.top() + hc * 0.07, tw, hc * 0.22)
+            if hora:
+                _texto_cabe(p, hora, linha, ph, QColor("#FFE9A8"), alinhar=Qt.AlignRight | Qt.AlignVCenter)
+            _texto_cabe(p, t("overlay_proximo").rstrip(":"), QRectF(x0, linha.top(), tw - lh, linha.height()),
                         hc * 0.17, QColor("#FFE9A8"))
             _texto_cabe(p, nome, QRectF(x0, r.top() + hc * 0.27, tw, hc * 0.38), hc * 0.3, QColor("white"))
             if musica:
                 _texto_cabe(p, "♪ " + musica, QRectF(x0, r.top() + hc * 0.64, tw, hc * 0.26), hc * 0.17,
                             QColor(225, 255, 225), negrito=False)
+        elif hora:      # horário em cima (como o "Próximo" do 1º); o nome fica com a largura toda
+            _texto_cabe(p, hora, QRectF(x0, r.top() + hc * 0.07, tw, hc * 0.22), ph * 0.9, QColor("#FFE9A8"))
+            _texto_cabe(p, nome, QRectF(x0, r.top() + hc * 0.27, tw, hc * 0.36 if musica else hc * 0.6),
+                        hc * 0.27, QColor("white"))
+            if musica:
+                _texto_cabe(p, "♪ " + musica, QRectF(x0, r.top() + hc * 0.64, tw, hc * 0.26), hc * 0.17,
+                            QColor(215, 230, 255), negrito=False)
         elif not musica:
             _texto_cabe(p, nome, QRectF(x0, r.top(), tw, hc), hc * 0.28, QColor("white"))
         else:

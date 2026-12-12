@@ -221,7 +221,7 @@ def p_editar_fila2():
              f"tela Próximo com o artista ({a.musica!r} / {a.artista!r})")
     conferir(j.tela2.prox_musica == prox.rotulo and " — " in j.tela2.prox_musica,
              f"aviso de próximo com música — artista ({j.tela2.prox_musica!r})")
-    conferir(all(" — " in m for _n, m in j.tela2.fila_tela[:1]), f"painel Próximos com o artista ({j.tela2.fila_tela[:2]})")
+    conferir(all(" — " in m for _n, m, *_ in j.tela2.fila_tela[:1]), f"painel Próximos com o artista ({j.tela2.fila_tela[:2]})")
 
 
 def p_tv_foto():

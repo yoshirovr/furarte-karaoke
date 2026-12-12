@@ -159,7 +159,7 @@ class Tela2(QWidget):
         self._timer_ov.start(50)
         self.ao_tecla = None           # atalhos do operador também com a tela do karaokê em foco
         # painel dos próximos (coluna da direita; o vídeo encolhe pra caber)
-        self.fila_tela: list[tuple[str, str]] = []
+        self.fila_tela: list[tuple[str, str, float]] = []
         self.fila_total = 0
         self.painel_fixo = bool(config.get("painel_fixo"))
         self._painel_p = 0.0           # 0 = escondido, 1 = todo pra dentro
@@ -404,8 +404,9 @@ class Tela2(QWidget):
             except Exception as e:  # noqa: BLE001
                 _log.warning("mpv não aceitou audio-delay %s: %s", self.atraso, e)
 
-    def definir_fila(self, lista: list[tuple[str, str]], total: int) -> None:
-        """Os próximos a cantar (na ordem) pro painel do lado do vídeo."""
+    def definir_fila(self, lista: list[tuple[str, str, float]], total: int) -> None:
+        """Os próximos a cantar (na ordem) pro painel do lado do vídeo: (nome, música, segundos depois do fim
+        da música de agora até a vez da pessoa)."""
         self.fila_tela, self.fila_total = list(lista), total
 
     def set_painel_fixo(self, ligar: bool) -> None:
@@ -619,9 +620,14 @@ class Tela2(QWidget):
         self.tela_letra.margem = pw * e if tela else 0.0
         if e > 0.001:
             n = max(1, int(config.get("painel_qtd") or 4))
-            lista = tuple(self.fila_tela[:n])
-            img = self._img(("fila", lista, self.fila_total, W, H),
-                            lambda: arte.painel_fila(list(lista), self.fila_total, W, H))
+            # horário de cada um pelo relógio (fim da música de agora + quanto falta pra vez da pessoa)
+            agora = time.time()
+            fim = agora + max(0.0, dur - pos)
+            lista = tuple((nome, mus, time.strftime("%H:%M", time.localtime(fim + seg)))
+                          for nome, mus, *resto in self.fila_tela[:n] for seg in [resto[0] if resto else 0])
+            relogio = time.strftime("%H:%M", time.localtime(agora))
+            img = self._img(("fila", lista, self.fila_total, relogio, W, H),
+                            lambda: arte.painel_fila(list(lista), self.fila_total, W, H, relogio))
             self._overlay(OV_FILA, img, int(round(W - pw * e)), 0, min(1.0, e * 1.6))
         else:
             self._overlay(OV_FILA, None, 0, 0, 0)

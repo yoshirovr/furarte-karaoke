@@ -198,6 +198,10 @@ class Miniaturas(QObject):
 
 # ---------------------------------------------------------------- cabeçalho com o céu
 
+TROCA_SEG = 45          # tempo médio entre o fim de uma música e o começo da próxima (chamar, pegar o microfone)
+MUSICA_SEG = 240        # música sem duração conhecida
+
+
 class Cabecalho(QWidget):
     def __init__(self) -> None:
         super().__init__()
@@ -1068,8 +1072,8 @@ class LinhaFila(QWidget):
         b_desce = botao("▼", "", t("descer"))
         for b in (b_sobe, b_desce):
             b.setFixedWidth(34)
-        b_sobe.clicked.connect(lambda: janela.fila.mover(self.item_id, -1))
-        b_desce.clicked.connect(lambda: janela.fila.mover(self.item_id, +1))
+        b_sobe.clicked.connect(lambda: janela.mover_item(self.item_id, -1))
+        b_desce.clicked.connect(lambda: janela.mover_item(self.item_id, +1))
         g.addWidget(self.lb_tom, 0, 4, 2, 1)
         g.addWidget(b_sobe, 0, 5, 2, 1)
         g.addWidget(b_desce, 0, 6, 2, 1)
@@ -1896,6 +1900,7 @@ class JanelaPrincipal(QMainWindow):
         self.anunciado: str | None = None     # id do item cuja arte de "próximo" está na tela
         self._pulados: set[str] = set()       # quem esperava a IA quando o próximo foi chamado
         self._linhas: dict[str, tuple[QListWidgetItem, LinhaFila]] = {}
+        self._focar: str | None = None       # linha que andou com ▲▼ (a lista rola só se ela sumir da vista)
         self._novidade_atual: atualizacao.Novidade | None = None
         self._sair_ok = False                 # já confirmou o Sair (o closeEvent deixa fechar)
         self._desf: tuple[list, list | None] | None = None   # o que o Limpar fila / Nova noite tirou
@@ -2296,7 +2301,22 @@ class JanelaPrincipal(QMainWindow):
             par[0].setSizeHint(QSize(1, par[1].sizeHint().height()))
             self.lista.doItemsLayout()       # a lista não refaz o layout sozinha quando muda a altura do item
 
+    def mover_item(self, item_id: str, delta: int) -> None:
+        """▲▼ da fila: a lista fica onde estava e só rola se a linha que andou sair da vista."""
+        self._focar = item_id
+        self.fila.mover(item_id, delta)
+
+    def _restaurar_rolagem(self, pos: int, foco: str | None) -> None:
+        self.lista.doItemsLayout()
+        self.lista.verticalScrollBar().setValue(pos)
+        par = self._linhas.get(foco or "")
+        if par:
+            self.lista.scrollToItem(par[0], QAbstractItemView.EnsureVisible)
+
     def _fila_mudou(self) -> None:
+        # refazer as linhas não pode jogar a lista pro topo (a gente se perdia arrumando a ordem)
+        pos = self.lista.verticalScrollBar().value()
+        foco, self._focar = self._focar, None
         self.lista.blockSignals(True)
         self.lista.clear()
         self._linhas.clear()
@@ -2311,6 +2331,8 @@ class JanelaPrincipal(QMainWindow):
             self.lista.setItemWidget(li, w)
             self._linhas[it.id] = (li, w)
         self.lista.blockSignals(False)
+        self._restaurar_rolagem(pos, foco)
+        QTimer.singleShot(0, lambda: self._restaurar_rolagem(pos, foco))   # depois que as alturas das linhas assentam
         vazia = not self.fila.itens
         self.lb_vazia.setVisible(vazia)
         self.lista.setVisible(not vazia)
@@ -2423,7 +2445,16 @@ class JanelaPrincipal(QMainWindow):
         """Lista dos próximos pro painel do lado do vídeo (o próximo de verdade primeiro)."""
         prox = self.fila.proximo()
         ordem = ([prox] if prox else []) + [i for i in self.fila.itens if i is not prox]
-        self.tela2.definir_fila([(i.participante, i.rotulo) for i in ordem], len(ordem))
+        # horário previsto de cada um: o que falta da música de agora + as músicas antes + a troca entre cantores
+        auto = int(config.get("comecar_sozinho") or 0)
+        troca = auto + 20 if auto else TROCA_SEG
+        lista, antes = [], 0
+        for i in ordem:
+            antes += troca
+            lista.append((i.participante, i.rotulo, antes))
+            dur = i.duracao or int(self.bib.itens.get(i.video_id, {}).get("duracao") or 0)
+            antes += dur if dur > 0 else MUSICA_SEG
+        self.tela2.definir_fila(lista, len(ordem))
 
     def _mudou_painel(self, ligar: bool) -> None:
         self.tela2.set_painel_fixo(ligar)

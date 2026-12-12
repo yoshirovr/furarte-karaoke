@@ -30,7 +30,7 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - A aba **YouTube** é descarregada se ninguém voltar nela em 5 minutos (libera memória e para o som que estava lá); ao voltar, ela reabre na mesma página.
 - Aba **Biblioteca** com todas as músicas já baixadas e barra de pesquisa (ordem: mais cantadas, mais recentes ou A–Z).
 - **Mini-prévia** da segunda tela no painel, botão de **PÂNICO** (F12) e **histórico da noite** com exportação (.txt / .csv). Dois cliques numa música do histórico colocam ela na fila de novo, e dá pra mudar antes quem canta, o nome e o tom.
-- **Próximos na TV**: o vídeo encolhe um pouco e a lista dos próximos a cantar entra pela direita, com animação. Sozinha ela aparece só no começo de cada música (tempo nas Configurações); o botão **📋 Próximos na TV** (ou a tecla P) deixa ela fixa o tempo todo.
+- **Próximos na TV**: o vídeo encolhe um pouco e a lista dos próximos a cantar entra pela direita, com animação. Sozinha ela aparece só no começo de cada música (tempo nas Configurações); o botão **📋 Próximos na TV** (ou a tecla P) deixa ela fixa o tempo todo. Em cima fica o **relógio** e, em cada pessoa, o **horário previsto** da vez dela (o que falta da música de agora + as músicas antes + uns 45 s de troca, ou o tempo do Começar sozinho).
 - **Trava do tom**: a música que está tocando começa com o tom travado (🔒 **Liberar tom** no painel Agora), pra ninguém mudar sem querer. Trava de novo sozinha a cada música.
 - **Sincronia da letra**: se a letra aparece fora do tempo do canto, os botões **Letra atrasada / Letra adiantada** corrigem 0,05 s por clique, e fica salvo naquela música. Se for em todas (TV ou som com atraso), ajuste a sincronia do equipamento nas Configurações.
 - **Fila**: segure a alça **≡** e arraste, ou use ▲▼, pra mudar a ordem (no resto da linha o toque não arrasta sem querer); clique no tom pra mudar. Títulos longos quebram em até 2 linhas.
@@ -43,6 +43,9 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - **Estado do computador** no cabeçalho azul (só mostra, não mexe em nada): bateria (uma por bateria no Linux, com carregando/descarregando/parada; vermelha abaixo de 15% descarregando), o som da saída que o app usa (volume; 🔇 vermelho se estiver mudo) e o sinal do Wi-Fi (passe o mouse pra ver rede e qualidade). No Linux lê `/sys/class/power_supply`, `pactl` e `nmcli`; o que o computador não tem não aparece.
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
+
+### Novidades da versão 1.4
+Pedidos do Paulo: a **fila não volta mais pro topo** quando muda a ordem (▲▼, arrastar, tom) — ela fica onde estava e só acompanha a linha que andou se ela sair da vista; e o painel **Próximos na TV** ganhou o **relógio** em cima e o **horário previsto** de cada pessoa.
 
 ### Novidades da versão 1.3
 Os últimos pedidos do Paulo antes do grande dia: **música e artista separados** também nos vídeos do YouTube (a biblioteca ajuda a achar o lado do artista e o que está entre parênteses sai), campo **Artista** com ⇄ na hora de adicionar, o **artista na fila e na TV**, a **aba YouTube descarregada** depois de 5 minutos sem uso e um **vidro fosco** atrás dos ícones de bateria, som e Wi-Fi (pra ler bem quando as nuvens passam). As músicas que já estavam na biblioteca são arrumadas uma vez ao atualizar.
@@ -123,7 +126,7 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - The **YouTube** tab is unloaded if nobody goes back to it within 5 minutes (frees memory and stops any sound there); going back reopens the same page.
 - A **Library** tab with every downloaded song and a search bar (sort by most sung, newest or A–Z).
 - **Mini preview** of the second screen, a **PANIC** button (F12) and **tonight's history** with export. Double-click a song in the history to queue it again, after adjusting the singer, title and key.
-- **Up next on TV**: the video shrinks a little and the list of the next singers slides in from the right. On its own it only shows at the start of each song (time in Settings); the **📋 Up next on TV** button (or the P key) keeps it there all the time.
+- **Up next on TV**: the video shrinks a little and the list of the next singers slides in from the right. On its own it only shows at the start of each song (time in Settings); the **📋 Up next on TV** button (or the P key) keeps it there all the time. A **clock** sits on top and each singer shows the **estimated time** of their turn (what's left of the current song + the songs before + about 45 s per change, or the Auto start time).
 - **Key lock**: the song that is playing starts with its key locked (🔒 **Unlock key** in the Now panel), so nobody changes it by accident. It locks again on every song.
 - **Lyrics sync**: if the lyrics are off from the singing, the **Lyrics late / Lyrics early** buttons fix it 0.05 s per click, saved for that song. If it happens on every song (TV or sound system lag), set the equipment sync in Settings.
 - **Queue**: hold the **≡** handle and drag, or use ▲▼, to reorder (the rest of the row doesn't drag by accident); click the key to change it. Long titles wrap to up to 2 lines.
@@ -136,6 +139,9 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - **Computer status** in the blue header (display only, changes nothing): battery (one per battery on Linux, with charging/discharging/not charging; red below 15% while discharging), the sound of the output the app uses (volume; red 🔇 when muted) and the Wi-Fi signal (hover to see the network and quality). On Linux it reads `/sys/class/power_supply`, `pactl` and `nmcli`; whatever the computer doesn't have stays hidden.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
+
+### What's new in 1.4
+Paulo's requests: the **queue no longer jumps to the top** when the order changes (▲▼, drag, key) — it stays put and only follows the moved row if it leaves the view; and the **Up next on TV** panel got a **clock** on top and each singer's **estimated time**.
 
 ### What's new in 1.3
 Paulo's last requests before the big day: **song and artist apart** for YouTube videos too (the library helps find the artist's side and anything in parentheses goes away), an **Artist** field with ⇄ when adding, the **artist in the queue and on the TV**, the **YouTube tab unloaded** after 5 minutes unused and a **frosted glass** behind the battery, sound and Wi-Fi icons (easy to read when clouds pass by). Songs already in the library are fixed once when updating.
