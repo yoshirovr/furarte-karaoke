@@ -44,6 +44,9 @@ App de karaokê pra usar **ao vivo, com duas telas**: na sua tela fica o painel 
 - **Atalhos**: Espaço = começar/pausar · ↑↓ = tom · N = pular · V = voz guia · P = próximos na TV · F12 = pânico.
 - **Se atualiza sozinho**: quando sai versão nova aparece um aviso com "Atualizar agora".
 
+### Novidades da versão 1.5
+Recebe os vídeos do **[FurArte Separa](https://github.com/yoshirovr/furarte-separa)**: lá o botão **Mandar pro Karaokê** deixa o vídeo de karaokê (letra pintando sílaba por sílaba) numa pasta de entrada, e o Karaokê põe sozinho na biblioteca, já marcado 🎤, e avisa embaixo da janela. Funciona com o Karaokê aberto ou fechado (entra quando abrir).
+
 ### Novidades da versão 1.4
 Pedidos do Paulo: a **fila não volta mais pro topo** quando muda a ordem (▲▼, arrastar, tom) — ela fica onde estava e só acompanha a linha que andou se ela sair da vista; e o painel **Próximos na TV** ganhou o **relógio** em cima e o **horário previsto** de cada pessoa.
 
@@ -139,6 +142,9 @@ A karaoke app for **live events with two screens**: the operator panel stays on 
 - **Computer status** in the blue header (display only, changes nothing): battery (one per battery on Linux, with charging/discharging/not charging; red below 15% while discharging), the sound of the output the app uses (volume; red 🔇 when muted) and the Wi-Fi signal (hover to see the network and quality). On Linux it reads `/sys/class/power_supply`, `pactl` and `nmcli`; whatever the computer doesn't have stays hidden.
 - **Shortcuts**: Space = start/pause · ↑↓ = key · N = skip · V = guide vocals · P = up next on TV · F12 = panic.
 - **Self-updating**: when a new version is out, a notice with "Update now" shows up.
+
+### What's new in 1.5
+Takes videos from **[FurArte Separa](https://github.com/yoshirovr/furarte-separa)**: its **Mandar pro Karaokê** button leaves the karaoke video (lyrics filling syllable by syllable) in an inbox folder, and Karaokê adds it to the library by itself, already flagged 🎤, with a notice at the bottom of the window. Works whether Karaokê is open or closed (it comes in when it opens).
 
 ### What's new in 1.4
 Paulo's requests: the **queue no longer jumps to the top** when the order changes (▲▼, drag, key) — it stays put and only follows the moved row if it leaves the view; and the **Up next on TV** panel got a **clock** on top and each singer's **estimated time**.

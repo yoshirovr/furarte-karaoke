@@ -143,6 +143,7 @@ PT = {
     "nova_noite_exportar": "Exportar histórico e limpar", "nova_noite_sim": "Limpar",
     "noite_nova": "Nova noite: fila ({n}) e histórico ({h}) limpos", "noite_nova_curto": "Nova noite",
     "desfazer": "Desfazer", "desfazer_em": "some em {s} s", "desfeito": "Desfeito: voltou como estava.",
+    "entrada_chegou": "Chegou do FurArte Separa: {m}",
     # importar do computador
     "importar_arquivos": "📥 Importar arquivos…", "importar_pasta": "📂 Importar pasta…",
     "importar_dica_botao": "Copia vídeos e músicas do computador pra biblioteca (só arquivos de vídeo/áudio).",
@@ -194,8 +195,9 @@ PT = {
     "som_com": "com som", "som_alerta": "O som do computador está desligado: ninguém vai ouvir a música.",
     "wifi_rede": "Rede", "wifi_conectado": "conectado", "wifi_sinal": "sinal", "wifi_nao": "Wi-Fi: não conectado",
     "sinal_otimo": "ótimo", "sinal_bom": "bom", "sinal_razoavel": "razoável", "sinal_ruim": "ruim",
-    "sobre_novidades": "Versão 1.4: a fila não volta pro topo ao mudar a ordem; Próximos na TV com relógio e "
-                       "horário previsto de cada pessoa.\nVersão 1.3:música e artista separados nos vídeos do YouTube (com ⇄ pra corrigir), artista na "
+    "sobre_novidades": "Versão 1.5: recebe os vídeos do FurArte Separa (botão Mandar pro Karaokê), já marcados 🎤.\n"
+                       "Versão 1.4: a fila não volta pro topo ao mudar a ordem; Próximos na TV com relógio e "
+                       "horário previsto de cada pessoa.\nVersão 1.3: música e artista separados nos vídeos do YouTube (com ⇄ pra corrigir), artista na "
                        "fila e na TV, aba YouTube descarregada depois de 5 min sem uso, vidro fosco atrás dos ícones do topo.\nVersão 1.2: ✏ Editar na Biblioteca, vídeos de karaokê na importação, rolagem suave com "
                        "velocidade nas Configurações e bateria, som e Wi-Fi do computador no topo.\nVersão 1.1: importar músicas do computador (vídeo ou só áudio, arquivos ou pasta) e letra "
                        "na TV pras importadas, sincronizada ou rolando.\nVersão 1.0: modo quiosque com PIN, sincronia "
@@ -336,6 +338,7 @@ EN = {
     "nova_noite_exportar": "Export history and clear", "nova_noite_sim": "Clear",
     "noite_nova": "New night: queue ({n}) and history ({h}) cleared", "noite_nova_curto": "New night",
     "desfazer": "Undo", "desfazer_em": "goes away in {s} s", "desfeito": "Undone: back as it was.",
+    "entrada_chegou": "Arrived from FurArte Separa: {m}",
     "importar_arquivos": "📥 Import files…", "importar_pasta": "📂 Import folder…",
     "importar_dica_botao": "Copies videos and songs from the computer into the library (video/audio files only).",
     "importar_titulo": "Import songs from the computer", "importar_filtro": "Video or audio",
@@ -386,8 +389,9 @@ EN = {
     "som_com": "sound on", "som_alerta": "The computer's sound is off: nobody will hear the music.",
     "wifi_rede": "Network", "wifi_conectado": "connected", "wifi_sinal": "signal", "wifi_nao": "Wi-Fi: not connected",
     "sinal_otimo": "excellent", "sinal_bom": "good", "sinal_razoavel": "fair", "sinal_ruim": "poor",
-    "sobre_novidades": "Version 1.4: the queue no longer jumps to the top when reordering; Up next on TV with a "
-                       "clock and each singer's estimated time.\nVersion 1.3:song and artist apart for YouTube videos (with ⇄ to fix), artist in the queue "
+    "sobre_novidades": "Version 1.5: takes videos from FurArte Separa (Mandar pro Karaokê button), already flagged 🎤.\n"
+                       "Version 1.4: the queue no longer jumps to the top when reordering; Up next on TV with a "
+                       "clock and each singer's estimated time.\nVersion 1.3: song and artist apart for YouTube videos (with ⇄ to fix), artist in the queue "
                        "and on the TV, YouTube tab unloaded after 5 min unused, frosted glass behind the top icons.\nVersion 1.2: ✏ Edit in the Library, karaoke videos when importing, smooth scrolling with a "
                        "speed setting and the computer's battery, sound and Wi-Fi at the top.\nVersion 1.1: import songs from the computer (video or audio only, files or a folder) and "
                        "lyrics on the TV for imported songs, synced or scrolling.\nVersion 1.0: kiosk mode with PIN, "

@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QAbstractSpinBox, QDoubleSpinB
                                QProgressBar, QPushButton, QSizePolicy, QSlider, QSpinBox, QSplitter,
                                QTableWidget, QTableWidgetItem, QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, importar, letra, nomes, rolagem, separacao, textos, ytdlp
+from . import NOME, SITE, VERSAO, arte, atualizacao, caixas, caminhos, config, entrada, importar, letra, nomes, rolagem, separacao, textos, ytdlp
 from .biblioteca import Biblioteca
 from .fila import TOM_MAX, TOM_MIN, Fila, Item
 from .pessoas import chave
@@ -1882,6 +1882,7 @@ class JanelaPrincipal(QMainWindow):
     _novidade = Signal(object)
     _upd_prog = Signal(int)
     _upd_fim = Signal(object, str)
+    _entrou = Signal(list)                # músicas que chegaram pela pasta "entrada" (FurArte Separa)
 
     def __init__(self) -> None:
         super().__init__()
@@ -2225,6 +2226,34 @@ class JanelaPrincipal(QMainWindow):
         if config.get("verificar_updates"):
             threading.Thread(target=self._verificar_update, daemon=True).start()
         threading.Thread(target=ytdlp.atualizar_ytdlp, daemon=True).start()
+        # pasta "entrada": vídeos que o FurArte Separa manda ("Mandar pro Karaokê")
+        self._entrando = False
+        self._entrou.connect(self._ao_entrar)
+        self._t_entrada = QTimer(self)
+        self._t_entrada.setInterval(10_000)
+        self._t_entrada.timeout.connect(self._olhar_entrada)
+        self._t_entrada.start()
+        self._olhar_entrada()
+
+    def _olhar_entrada(self) -> None:
+        if self._entrando or not entrada.pendentes():
+            return
+        self._entrando = True
+
+        def rodar() -> None:
+            try:
+                feitas = entrada.processar(self.bib)
+            except Exception:  # noqa: BLE001
+                logging.getLogger("furarte").exception("pasta entrada")
+                feitas = []
+            self._entrou.emit(feitas)
+        threading.Thread(target=rodar, daemon=True).start()
+
+    def _ao_entrar(self, feitas: list) -> None:
+        self._entrando = False
+        if feitas:
+            self.biblioteca_mudou()
+            self.statusBar().showMessage("🎤 " + t("entrada_chegou", m=", ".join(feitas)), 8000)
 
     def _aba_mudou(self, i: int) -> None:
         if self.aba_yt is not None and self.abas.widget(i) is self.aba_yt:
